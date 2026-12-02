@@ -10,14 +10,19 @@ type GalleryGridItemProps = {
   item: GalleryItem
   categoryKey: string
   dataAttribute?: DataAttributeFn
-  /** Index of this item in the flattened LightboxGallery items array */
-  index: number | undefined
+  /** Whether the LightboxGallery shows this item, under its `_key` */
+  inLightbox: boolean
 }
 
-export function GalleryGridItem({ item, categoryKey, dataAttribute, index }: GalleryGridItemProps) {
+export function GalleryGridItem({
+  item,
+  categoryKey,
+  dataAttribute,
+  inLightbox
+}: GalleryGridItemProps) {
   const t = useTranslations('GalleryGridItem')
   const { _key, image } = item
-  if (!image || index === undefined) return null
+  if (!image || !inLightbox) return null
 
   const imageProps = toGalleryImageProps(image, { fit: 'max' })
   if (!imageProps) return null
@@ -26,7 +31,7 @@ export function GalleryGridItem({ item, categoryKey, dataAttribute, index }: Gal
 
   return (
     <Lightbox.Trigger
-      index={index}
+      itemId={_key}
       aria-label={alt || t('open_image')}
       data-testid="gallery-grid-image"
       // `scroll-my-*` pads the lightbox trigger scroll sync (see Lightbox.Root)

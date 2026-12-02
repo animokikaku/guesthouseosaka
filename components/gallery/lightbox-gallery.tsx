@@ -259,6 +259,7 @@ export function LightboxGallery({
               >
                 <Lightbox.Item
                   index={i}
+                  itemId={item.id}
                   caption={item.caption ?? item.alt}
                   aria-label={t('counter', { current: String(i + 1), total: String(items.length) })}
                   aria-roledescription={t('slide')}

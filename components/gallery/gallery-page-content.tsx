@@ -79,17 +79,16 @@ function GalleryPageBody({
   const sectionIds = categories.map((c) => c._id)
 
   const lightboxItems: LightboxItem[] = []
-  const indexByKey = new Map<string, number>()
   for (const item of flattenGalleryItems(galleryCategories)) {
     const lightboxItem = toGalleryLightboxItem(item)
-    if (!lightboxItem) continue
-    indexByKey.set(item._key, lightboxItems.length)
-    lightboxItems.push(lightboxItem)
+    if (lightboxItem) lightboxItems.push(lightboxItem)
   }
+  const lightboxKeys = lightboxItems.map((item) => item.id)
+  const lightboxKeySet = new Set(lightboxKeys)
 
   const lightbox = useLightboxUrlState({
     photo,
-    keys: lightboxItems.map((item) => item.id),
+    keys: lightboxKeys,
     navigate: onPhotoNavigate
   })
 
@@ -105,7 +104,7 @@ function GalleryPageBody({
       value={lightbox.value}
       onValueChange={lightbox.onValueChange}
       // Items register in effects, so a deep link's server render would count 0.
-      count={lightboxItems.length}
+      itemIds={lightboxKeys}
       scrollTriggerIntoView={SCROLL_TRIGGER_INTO_VIEW}
       awaitImageDecode={false}
     >
@@ -130,7 +129,7 @@ function GalleryPageBody({
                 key={category._id}
                 category={category}
                 dataAttribute={dataAttribute}
-                indexByKey={indexByKey}
+                lightboxKeys={lightboxKeySet}
               />
             ))}
           </div>
@@ -143,7 +142,11 @@ function GalleryPageBody({
         // A deep link renders the viewer open on the server, where a portal
         // can't render: keep it in place for this mount.
         inPlace={lightbox.openedOnLoad}
-        captionFallback={lightbox.openedOnLoad ? lightboxItems[lightbox.value]?.caption : undefined}
+        captionFallback={
+          lightbox.openedOnLoad
+            ? lightboxItems.find((item) => item.id === lightbox.value)?.caption
+            : undefined
+        }
       />
     </Lightbox.Root>
   )
