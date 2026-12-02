@@ -39,10 +39,7 @@ export function useLightboxUrlState({
 }) {
   const router = useRouter()
 
-  const indexOf = (key: string | undefined) => {
-    const index = key === undefined ? -1 : keys.indexOf(key)
-    return index === -1 ? undefined : index
-  }
+  const has = (key: string | undefined): key is string => key !== undefined && keys.includes(key)
   // Parsed by the router, which unwraps a masked entry (the house page's
   // modal) to the location and state it stands for.
   const parse = (location: HistoryLocation) => {
@@ -50,9 +47,10 @@ export function useLightboxUrlState({
     return { photo: validateGallerySearch(search).photo, state }
   }
 
-  const [initialIndex] = useState(() => indexOf(photo))
-  const [open, setOpen] = useState(initialIndex !== undefined)
-  const [value, setValue] = useState(initialIndex ?? 0)
+  const [openedOnLoad] = useState(() => has(photo))
+  const [open, setOpen] = useState(openedOnLoad)
+  // The active photo's key, which ramka takes as the item id.
+  const [value, setValue] = useState(() => (has(photo) ? photo : (keys[0] ?? '')))
   // Whether opening pushed the history entry the URL sits on, so closing can
   // step back off it instead of leaving it behind for Back to land on.
   const pushedRef = useRef(false)
@@ -60,12 +58,11 @@ export function useLightboxUrlState({
   const onTraverse = useEffectEvent((location: HistoryLocation) => {
     const { photo: photoInUrl, state } = parse(location)
     pushedRef.current = state.galleryPhotoPushed === true
-    const index = indexOf(photoInUrl)
-    if (index === undefined) {
-      setOpen(false)
-    } else {
-      setValue(index)
+    if (has(photoInUrl)) {
+      setValue(photoInUrl)
       setOpen(true)
+    } else {
+      setOpen(false)
     }
   })
 
@@ -100,17 +97,16 @@ export function useLightboxUrlState({
     }
   })
 
-  // Follows the photo's key rather than its index, which a draft edit to the
-  // gallery can point at another photo.
-  const activeKey = open ? keys[value] : undefined
+  // A draft edit can remove the open photo: its key then matches no item.
+  const activeKey = open && has(value) ? value : undefined
   useEffect(() => syncUrl(open, activeKey), [open, activeKey])
 
   return {
     open,
     value,
     /** Whether the lightbox was open on first render, as it is for a deep link. */
-    openedOnLoad: initialIndex !== undefined,
+    openedOnLoad,
     onOpenChange: setOpen,
-    onValueChange: (index: number) => setValue(index)
+    onValueChange: (key: string) => setValue(key)
   }
 }

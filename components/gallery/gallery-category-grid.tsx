@@ -7,10 +7,11 @@ import type { DataAttributeFn } from '@/lib/types/stega'
 type CategoryGridProps = {
   category: GalleryCategory
   dataAttribute?: DataAttributeFn
-  indexByKey: Map<string, number>
+  /** Keys of the photos the lightbox shows */
+  lightboxKeys: ReadonlySet<string>
 }
 
-export function CategoryGrid({ category, dataAttribute, indexByKey }: CategoryGridProps) {
+export function CategoryGrid({ category, dataAttribute, lightboxKeys }: CategoryGridProps) {
   const t = useTranslations('CategoryGrid')
 
   if (category.items.length === 0) return null
@@ -35,7 +36,7 @@ export function CategoryGrid({ category, dataAttribute, indexByKey }: CategoryGr
             item={item}
             categoryKey={category._key}
             dataAttribute={dataAttribute}
-            index={indexByKey.get(item._key)}
+            inLightbox={lightboxKeys.has(item._key)}
           />
         ))}
       </div>

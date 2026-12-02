@@ -13,9 +13,9 @@ import { render, screen, within } from '@testing-library/react'
 vi.mock('@/components/image', () => import('@/components/__tests__/mocks/image'))
 
 function renderGallery(categories: GalleryCategory[], dataAttribute?: (path: string) => string) {
-  // Same lookup GalleryPageContent builds for the lightbox.
-  const indexByKey = new Map(
-    categories.flatMap((category) => category.items).map((item, index) => [item._key, index])
+  // Same keys GalleryPageContent hands the lightbox.
+  const lightboxKeys = new Set(
+    categories.flatMap((category) => category.items).map((item) => item._key)
   )
 
   return render(
@@ -24,7 +24,7 @@ function renderGallery(categories: GalleryCategory[], dataAttribute?: (path: str
         <CategoryGrid
           key={category._id}
           category={category}
-          indexByKey={indexByKey}
+          lightboxKeys={lightboxKeys}
           dataAttribute={dataAttribute}
         />
       ))}

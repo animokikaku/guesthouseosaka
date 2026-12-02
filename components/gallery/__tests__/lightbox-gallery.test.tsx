@@ -28,7 +28,7 @@ function photo(id: string): LightboxItem {
   }
 }
 
-function renderOpen(items: LightboxItem[], value = 0) {
+function renderOpen(items: LightboxItem[], value = items[0]?.id) {
   return render(
     <Lightbox.Root defaultOpen defaultValue={value}>
       <LightboxGallery items={items} ariaLabel="Orange House" />
@@ -42,7 +42,7 @@ describe('LightboxGallery', () => {
   })
 
   it('shows where the open photo sits, by counter and thumbnail', () => {
-    renderOpen([photo('a'), photo('b'), photo('c')], 1)
+    renderOpen([photo('a'), photo('b'), photo('c')], 'b')
 
     expect(screen.getByRole('dialog', { name: 'Orange House' })).toBeInTheDocument()
     expect(screen.getByText('2 of 3')).toBeInTheDocument()

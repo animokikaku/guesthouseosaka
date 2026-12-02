@@ -25,7 +25,7 @@ describe('useLightboxUrlState', () => {
   it('opens on the photo a link names', () => {
     const { result, navigate } = renderUrlState('bedroom')
 
-    expect(result.current).toMatchObject({ open: true, value: 1, openedOnLoad: true })
+    expect(result.current).toMatchObject({ open: true, value: 'bedroom', openedOnLoad: true })
     expect(navigate).not.toHaveBeenCalled()
   })
 
@@ -40,7 +40,7 @@ describe('useLightboxUrlState', () => {
     const { result, navigate } = renderUrlState()
 
     act(() => {
-      result.current.onValueChange(2)
+      result.current.onValueChange('garden')
       result.current.onOpenChange(true)
     })
     expect(navigate).toHaveBeenLastCalledWith('garden', {
@@ -48,7 +48,7 @@ describe('useLightboxUrlState', () => {
       state: { galleryPhotoPushed: true }
     })
 
-    act(() => result.current.onValueChange(0))
+    act(() => result.current.onValueChange('kitchen'))
     expect(navigate).toHaveBeenLastCalledWith('kitchen', {
       replace: true,
       state: { galleryPhotoPushed: true }
@@ -79,7 +79,7 @@ describe('useLightboxUrlState', () => {
     const { result, navigate, history } = renderUrlState()
 
     act(() => history.traverse('?photo=garden', 'FORWARD'))
-    expect(result.current).toMatchObject({ open: true, value: 2 })
+    expect(result.current).toMatchObject({ open: true, value: 'garden' })
 
     act(() => history.traverse('', 'BACK'))
     expect(result.current.open).toBe(false)
@@ -107,16 +107,13 @@ describe('useLightboxUrlState', () => {
     expect(navigate).toHaveBeenCalledExactlyOnceWith(undefined, { replace: true, state: {} })
   })
 
-  it('updates the URL when a draft edit puts another photo at the open index', () => {
+  it('stays on the open photo when a draft edit moves it', () => {
     const { result, rerender, navigate } = renderUrlState('bedroom')
 
     rerender({ keys: ['kitchen', 'attic', 'bedroom'] })
 
-    expect(result.current.open).toBe(true)
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('attic', {
-      replace: true,
-      state: { galleryPhotoPushed: false }
-    })
+    expect(result.current).toMatchObject({ open: true, value: 'bedroom' })
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('keeps the URL while the open photo has been removed', () => {
