@@ -15,15 +15,14 @@ reviews:
     - '!.cursor/**'
     - '!.codex/**'
   tools:
-    ast_grep:
+    ast-grep:
       enabled: true
     ruff:
       enabled: false
     markdownlint:
       enabled: true
-    github_checks:
+    github-checks:
       enabled: true
-      timeout_ms: 90000
     languagetool:
       enabled: true
     # Linting is oxlint's (`oxc` below), with the project's rules.
@@ -35,7 +34,7 @@ reviews:
       enabled: false
     shellcheck:
       enabled: true
-    golangci_lint:
+    golangci-lint:
       enabled: false
     yamllint:
       enabled: true
@@ -67,18 +66,18 @@ reviews:
       enabled: false
     sqlfluff:
       enabled: false
-    prisma_schema_validation:
+    prismaLint:
       enabled: false
     oxc:
       enabled: true
-    docstring_coverage:
-      enabled: false
+  pre_merge_checks:
+    docstrings:
+      mode: 'off'
   auto_review:
     enabled: true
     drafts: false
     base_branches:
       - main
-    max_files: 300
   path_instructions:
     - path: '**/*.tsx'
       instructions: |
