@@ -15,7 +15,7 @@
     "@sanity/preview-url-secret": "^4.1.5",
     "@sanity/ui": "^4.4.14",
     "@sanity/vision": "^6.27.0",
-    "lucide-react": "^1.85.0",
+    "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sanity": "^6.27.0",
