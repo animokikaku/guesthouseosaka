@@ -79,6 +79,8 @@ It deploys from `.env`'s `SYNC_TOKEN`, which must match the site's secret
 (`bunx wrangler secret put SYNC_TOKEN`). Worker Previews don't have that secret, so
 they refuse to sync. To remove the schedule:
 `aws cloudformation delete-stack --region ap-northeast-1 --stack-name guesthouseosaka-rooms-sync`.
+The same account holds the cache warm's stacks, from `aws/cache-warm.yaml` (see
+[Cache warming](architecture.md#cache-warming)).
 
 EventBridge waits 5 s for a response. A run usually takes 1–2 s, and a slower
 one still finishes (`waitUntil`). EventBridge retries a timeout or a 5xx (the

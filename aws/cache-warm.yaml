@@ -1,0 +1,219 @@
+AWSTemplateFormatVersion: '2010-09-09'
+# Deployed twice with `bun run cache:warm:deploy`, in Osaka and in Tokyo:
+# Workers Cache keeps responses per Cloudflare data center, and a request fills
+# only the one it came through, so only requests from Japan fill the ones
+# visitors in Japan reach (Osaka, KIX, and Tokyo, NRT). AWS Osaka reaches the
+# site's addresses through KIX, and AWS Tokyo through NRT. `bun run cache:warm`,
+# the last step of `bun run deploy`, calls both functions' URLs. See
+# docs/architecture.md.
+Description: Requests every guesthouseosaka.com page in its sitemap from AWS in Japan, so Cloudflare caches them there.
+
+Parameters:
+  WarmToken:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: CACHE_WARM_TOKEN from .env (the same value is a Workers Builds secret).
+  Site:
+    Type: String
+    Default: https://guesthouseosaka.com
+  Centres:
+    Type: String
+    Description: The data centers this region reaches and fills, by their code in `cf-ray` (KIX in Osaka, NRT in Tokyo).
+
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}
+      RetentionInDays: 30
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Lets the cache warm write its logs.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: Logs
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Description: Requests every page in the sitemap, so the Cloudflare data center this region reaches caches them.
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 256
+      # About 60 pages, four at a time, a few requests each (most of them
+      # cache hits): a minute or two.
+      Timeout: 300
+      Role: !GetAtt Role.Arn
+      LoggingConfig:
+        LogGroup: !Ref Logs
+      Environment:
+        Variables:
+          CACHE_WARM_TOKEN: !Ref WarmToken
+          SITE: !Ref Site
+          CENTRES: !Ref Centres
+      Code:
+        ZipFile: |
+          const { timingSafeEqual } = require("node:crypto");
+          const https = require("node:https");
+
+          const site = process.env.SITE.replace(/\/$/, "");
+          // The data centers this region reaches (see the Centres parameter).
+          const centres = process.env.CENTRES.split(",");
+
+          /** Whether the request carries the token, compared in constant time. */
+          function allowed(headers) {
+            const given = Buffer.from(headers?.authorization ?? "");
+            const token = Buffer.from(`Bearer ${process.env.CACHE_WARM_TOKEN}`);
+            return given.length === token.length && timingSafeEqual(given, token);
+          }
+
+          /**
+           * Requests a page on a connection of its own, like a first-time visitor:
+           * no cookies (the gateway in app/worker.ts skips the cache for the draft
+           * mode cookie) and no query string. Which data center answers depends
+           * on the address the connection goes to, so a fresh one each time gives
+           * the request a chance at each of the site's addresses.
+           */
+          function request(address, method = "GET") {
+            return new Promise((resolve, reject) => {
+              const sent = https.request(address, { method, agent: false, timeout: 30_000 }, (answer) => {
+                answer.resume();
+                answer.on("end", () => resolve({
+                  status: answer.statusCode,
+                  cache: answer.headers["cf-cache-status"] ?? "-",
+                  centre: answer.headers["cf-ray"]?.split("-").pop() ?? "?",
+                }));
+                answer.on("error", reject);
+              });
+              sent.on("timeout", () => sent.destroy(new Error(`No answer from ${address} in 30 s`)));
+              sent.on("error", reject);
+              sent.end();
+            });
+          }
+
+          /** A page's response, retried when the Worker answers 503 because it is busy. */
+          async function get(address) {
+            for (let attempt = 1; ; attempt++) {
+              const answer = await request(address);
+              if (answer.status !== 503 || attempt === 3) return answer;
+              await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+            }
+          }
+
+          /** Requests a page until the responses have come through each data center (a few tries are enough). */
+          async function warm(page) {
+            const reached = new Set();
+            try {
+              for (let attempt = 0; attempt < 12 && reached.size < centres.length; attempt++) {
+                const answer = await get(page);
+                if (answer.status !== 200) return `${answer.status} ${page}`;
+                if (centres.includes(answer.centre)) reached.add(answer.centre);
+              }
+            } catch (error) {
+              return `${error.message} ${page}`;
+            }
+            const missed = centres.filter((centre) => !reached.has(centre));
+            return missed.length ? `never reached ${missed.join(", ")}: ${page}` : undefined;
+          }
+
+          /** Whether each data center has the page cached, asked until the response comes through that one. */
+          async function check(page) {
+            const found = {};
+            for (let attempt = 0; attempt < 12 && Object.keys(found).length < centres.length; attempt++) {
+              const answer = await request(page, "HEAD").catch(() => undefined);
+              if (answer && centres.includes(answer.centre) && !(answer.centre in found)) found[answer.centre] = answer.cache;
+            }
+            return found;
+          }
+
+          /** Runs a job on every page, four at a time: each request may render a page, and too many at once make the Worker answer 503. */
+          async function eachPage(pages, job) {
+            const results = [];
+            const queue = pages.map((page, index) => [page, index]);
+            await Promise.all(Array.from({ length: 4 }, async () => {
+              for (let next = queue.shift(); next; next = queue.shift()) results[next[1]] = await job(next[0]);
+            }));
+            return results;
+          }
+
+          const reply = (statusCode, body) => ({
+            statusCode,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body, null, 2) + "\n",
+          });
+
+          exports.handler = async (event) => {
+            if (!allowed(event.headers)) return reply(401, { error: "Missing or wrong token." });
+
+            const sitemap = await fetch(`${site}/sitemap.xml`);
+            if (!sitemap.ok) return reply(502, { error: `The sitemap answered ${sitemap.status}; no page was requested.` });
+            // Each <url> lists its page in every locale as `hreflang` alternates.
+            const pages = [...new Set(
+              [...(await sitemap.text()).matchAll(/href="([^"]+)"/g)].map((match) => match[1].replace(/&amp;/g, "&")),
+            )];
+
+            const failed = (await eachPage(pages, warm)).filter(Boolean);
+
+            // Requested again, a cached page says so (HIT). Some never are: Cloudflare decides.
+            const storedIn = Object.fromEntries(centres.map((centre) => [centre, 0]));
+            const notStored = [];
+            (await eachPage(pages, check)).forEach((found, index) => {
+              for (const centre of centres) {
+                if (found[centre] === "HIT") storedIn[centre]++;
+                else notStored.push(`${centre} ${found[centre] ?? "not reached"} ${pages[index]}`);
+              }
+            });
+
+            const result = { region: process.env.AWS_REGION, pages: pages.length, storedIn, notStored, failed };
+            console.log(JSON.stringify(result));
+            // A page that failed to warm is only slower for its first visitor:
+            // answer 200 so the deploy goes on, with the failures listed.
+            return reply(200, result);
+          };
+
+  Address:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Function.Arn
+      # The function checks the token itself: the caller (Workers Builds, or a
+      # Mac) has no AWS credentials.
+      AuthType: NONE
+
+  # A public function URL needs both permissions.
+  PublicUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  PublicInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  Url:
+    Description: One of the URLs `bun run cache:warm` calls.
+    Value: !GetAtt Address.FunctionUrl
