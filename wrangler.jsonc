@@ -16,8 +16,10 @@
   // Workers Cache: Cloudflare serves the app's responses from its cache,
   // following their Cache-Control (see lib/cache-control.ts), so a cached page
   // never starts the app. The gateway runs on every request, so it has no cache
-  // of its own; the app (`Site`) does. Each deployed version starts empty, and
-  // `bun run deploy` warms it (scripts/warm-cache.mts).
+  // of its own; the app (`Site`) does. Each deployed version starts empty. The
+  // cache is kept per data center and a request fills only the one it came
+  // through, so `bun run deploy` warms Osaka's and Tokyo's from AWS in Japan
+  // (aws/cache-warm.yaml, see docs/architecture.md#cache-warming).
   "cache": { "enabled": true },
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
