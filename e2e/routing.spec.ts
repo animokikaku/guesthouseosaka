@@ -27,6 +27,31 @@ test.describe('legacy URLs', () => {
   }
 })
 
+// The visitor's browser keeps the redirect to their language, never a shared cache.
+test.describe('unprefixed paths', () => {
+  test('/ redirects to the visitor language, cached only by their browser', async ({ request }) => {
+    const response = await request.get('/?utm_source=test', {
+      maxRedirects: 0,
+      headers: { 'Accept-Language': 'fr-CA,fr;q=0.9' }
+    })
+
+    expect(response.status()).toBe(307)
+    expect(response.headers().location).toBe('/fr?utm_source=test')
+    expect(response.headers()['cache-control']).toBe('private, max-age=86400')
+    expect(response.headers().vary).toBe('Accept-Language, Cookie')
+  })
+
+  test('the remembered language wins over Accept-Language', async ({ request }) => {
+    const response = await request.get('/faq', {
+      maxRedirects: 0,
+      headers: { 'Accept-Language': 'en', Cookie: 'NEXT_LOCALE=ja' }
+    })
+
+    expect(response.status()).toBe(307)
+    expect(response.headers().location).toBe('/ja/faq')
+  })
+})
+
 // Local builds read the development dataset, so they send editors to its Studio.
 test.describe('studio', () => {
   const studio = 'https://guesthouseosaka-dev.sanity.studio'

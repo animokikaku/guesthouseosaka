@@ -76,5 +76,19 @@ test.describe('Homepage', () => {
       // Should stay on FAQ page with Japanese locale
       await expect(page).toHaveURL(/\/ja\/faq/)
     })
+
+    // The browser keeps the redirect from `/` (see NEGOTIATED_REDIRECT_HEADERS),
+    // but it varies on Cookie, so the new choice must reach the server.
+    test('sends / to the chosen language after switching', async ({ page }) => {
+      await gotoHydrated(page, '/')
+      await expect(page).toHaveURL(/\/en$/)
+
+      await page.getByRole('button', { name: /\blanguage\b/i }).click()
+      await page.getByRole('menuitemradio', { name: '日本語' }).click()
+      await expect(page).toHaveURL(/\/ja$/)
+
+      await page.goto('/')
+      await expect(page).toHaveURL(/\/ja$/)
+    })
   })
 })

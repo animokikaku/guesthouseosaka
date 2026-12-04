@@ -1,6 +1,20 @@
 /** For generated files (robots.txt, the sitemap): shared for a day, never by browsers. */
 export const STATIC_FILE_CACHE_CONTROL = 'public, max-age=0, s-maxage=86400'
 
+/**
+ * For the redirect from an unprefixed path (`/`) to the visitor's language.
+ * The visitor's browser keeps it for a day, so a return visit to `/` skips the
+ * round trip, but no shared cache does: the language comes from headers the
+ * cache key leaves out, and `private` makes Workers Cache bypass it.
+ * `Vary` sends a changed language (the switcher's cookie, the browser's
+ * languages) back to the server.
+ * @see https://developers.cloudflare.com/workers/cache/configuration/#automatic-bypass-conditions
+ */
+export const NEGOTIATED_REDIRECT_HEADERS = {
+  'Cache-Control': 'private, max-age=86400',
+  Vary: 'Accept-Language, Cookie'
+} as const
+
 /** Tags every published response built from Sanity content, so one purge can drop them all. */
 export const SANITY_CACHE_TAG = 'sanity'
 
