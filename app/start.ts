@@ -1,4 +1,5 @@
 import { LOCALE_COOKIE, localeToPrefix, prefixToLocale } from '@/i18n/routing'
+import { NEGOTIATED_REDIRECT_HEADERS } from '@/lib/cache-control'
 import { SANITY_STUDIO_HOSTS } from '@/lib/config'
 import { env } from '@/lib/env'
 import { negotiateLocale, resolveLegacyRedirect } from '@/lib/redirects'
@@ -77,8 +78,9 @@ const routingMiddleware = createMiddleware().server(({ request, next }) => {
     `/${localeToPrefix(locale)}${pathname === '/' ? '' : pathname}`,
     307
   )
-  // Depends on headers the cache key leaves out, so it must never be shared.
-  negotiated.headers.set('Cache-Control', 'no-store')
+  for (const [name, value] of Object.entries(NEGOTIATED_REDIRECT_HEADERS)) {
+    negotiated.headers.set(name, value)
+  }
   return negotiated
 })
 
