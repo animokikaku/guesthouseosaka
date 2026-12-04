@@ -114,8 +114,8 @@ public/                # Static assets only
   `lib/cache-key.ts`) before rendering, so campaign links share the cached page, and adds them
   back to the site's own redirects. It also skips the cache for requests with the draft mode
   cookie, so published responses don't need `Vary: Cookie`. Each deploy starts with an empty
-  cache, and the cache is kept per Cloudflare data center: `bun run deploy` warms the ones
-  visitors in Japan reach afterwards (see [Cache warming](#cache-warming))
+  cache, and a cached response is shared only by nearby Cloudflare data centers: `bun run deploy`
+  warms the ones visitors in Japan reach afterwards (see [Cache warming](#cache-warming))
 - Responses built from published content are tagged with the Sanity document types they read
   (`sanity-<type>`, listed per loader in `sanity/lib/content-types.ts`), plus `sanity` on all of
   them. A page adds up its loaders' tags. Sanity's publish webhook purges the published type's
@@ -144,45 +144,46 @@ public/                # Static assets only
 
 ### Cache warming
 
-Workers Cache keeps responses per data center, and a request fills only the one it came through:
-warmed from Workers Builds (outside Japan), every page was still a miss in Osaka. So
-`bun run cache:warm`, the last step of `bun run deploy`, calls two Lambda functions in AWS, one
-in Osaka (`ap-northeast-3`) and one in Tokyo (`ap-northeast-1`). Each reads the sitemap and
-requests every page in every locale (the `hreflang` alternates) like a first-time visitor: a
-plain GET, no cookies, no query string. AWS Osaka reaches the site's addresses through
-Cloudflare's Osaka data center (KIX) and AWS Tokyo through Tokyo's (NRT), the two that visitors
-in Japan reach. Each function then checks the pages with HEAD requests and answers with how
-many its data center has cached:
+Workers Cache keeps a response in the data center that asked for it and in an upper tier shared
+by nearby data centers. Osaka (KIX) and Tokyo (NRT), the two that visitors in Japan reach, share
+one (measured in December 2026: a page cached through one is a HIT at the other), and the United
+States has another, which is why warming from Workers Builds (outside Japan) left every page a
+miss in Osaka. The zone's Tiered Cache settings (Smart Shield) don't apply to Workers Cache. So
+`bun run cache:warm`, the last step of `bun run deploy`, calls a Lambda function in AWS Osaka
+(`ap-northeast-3`). It reads the sitemap and requests every page in every locale (the `hreflang`
+alternates) once, like a first-time visitor: a plain GET, no cookies, no query string. It then
+checks the pages with HEAD requests and answers with how many are cached, and how many checks
+came through each data center:
 
 ```json
 {
-  "region": "ap-northeast-3",
   "pages": 60,
-  "storedIn": { "KIX": 60 },
+  "stored": 60,
+  "centres": { "KIX": 60 },
   "notStored": [],
   "failed": []
 }
 ```
 
 A page that isn't cached is only slower for its first visitor, so a failed warm doesn't fail the
-deploy: the functions answer 200 with the failures listed, and when a call fails (a wrong token,
-an unreachable function) the build log shows the error, then a line saying the warm failed. Run
-`bun run cache:warm` by hand after editors publish a lot.
+deploy: the function answers 200 with the failures listed, and when the call fails (a wrong
+token, an unreachable function) the build log shows the error, then a line saying the warm
+failed. Run `bun run cache:warm` by hand after editors publish a lot.
 
 `aws/cache-warm.yaml` is deployed as the CloudFormation stack `guesthouseosaka-cache-warm` in
-both regions (its `Centres` parameter names the data center each one fills), in the same AWS
-account as the room sync's schedule (see [Room Availability](rooms.md#schedule)). Each holds a
-Node.js function with its code inline, a public function URL, and its logs (kept 30 days). The
-function checks `Authorization: Bearer <CACHE_WARM_TOKEN>` itself, since Workers Builds has no
-AWS credentials. The token is in `.env` and is a build secret of the `guesthouseosaka` Workers
-Builds trigger (Workers → guesthouseosaka → Settings → Build → Variables and secrets). After
-changing the template or the token, sign in with `aws login`, then:
+`ap-northeast-3`, in the same AWS account as the room sync's schedule (see
+[Room Availability](rooms.md#schedule)). It holds a Node.js function with its code inline, a
+public function URL, and its logs (kept 30 days). The function checks
+`Authorization: Bearer <CACHE_WARM_TOKEN>` itself, since Workers Builds has no AWS credentials.
+The token is in `.env` and is a build secret of the `guesthouseosaka` Workers Builds trigger
+(Workers → guesthouseosaka → Settings → Build → Variables and secrets). After changing the
+template or the token, sign in with `aws login`, then:
 
 ```bash
 bun run cache:warm:deploy
 ```
 
-The stacks' output `Url` is what `cache:warm:request` in `package.json` calls. To check a page by
+The stack's output `Url` is what `cache:warm:request` in `package.json` calls. To check a page by
 hand, `curl -I` it and read `cf-cache-status` and the data center at the end of `cf-ray`.
 
 ### Environment

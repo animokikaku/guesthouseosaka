@@ -17,8 +17,8 @@ bun run deploy       # Build, migrate D1 and deploy the production Worker (Cloud
 bun run db:generate  # Write a D1 migration after changing db/schema.ts
 bun run db:migrate   # Apply D1 migrations locally (bun dev does this itself)
 bun run rooms:schedule:deploy # Create or update the hourly room sync schedule (AWS EventBridge, Tokyo)
-bun run cache:warm   # Warm the cache in Osaka and Tokyo (bun run deploy does it)
-bun run cache:warm:deploy # Create or update the cache warm's Lambdas (AWS, Osaka and Tokyo)
+bun run cache:warm   # Warm the cache for Japan, from AWS Osaka (bun run deploy does it)
+bun run cache:warm:deploy # Create or update the cache warm's Lambda (AWS, Osaka)
 bun run studio:dev   # Studio at localhost:3333 (the studio/ workspace)
 bun run typegen      # Regenerate Sanity types after schema changes
 bun run gallery:dev  # Story gallery at 127.0.0.1:3100, for design sketches
