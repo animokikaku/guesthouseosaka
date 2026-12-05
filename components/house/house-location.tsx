@@ -21,7 +21,9 @@ function LazyHouseMap({ map }: { map: MapData }) {
     <div ref={ref}>
       {isNearViewport ? (
         <Suspense fallback={<HouseMapSkeleton />}>
-          <HouseMap map={map} />
+          {/* The house route stays mounted between houses, and the map only
+              reads its center on mount: remount it for each house. */}
+          <HouseMap key={map.placeId} map={map} />
         </Suspense>
       ) : (
         <HouseMapSkeleton />
