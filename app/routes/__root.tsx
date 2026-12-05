@@ -9,7 +9,7 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' }
+      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }
     ]
   }),
   shellComponent: RootDocument,
@@ -27,6 +27,8 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body
         className={cn(
+          // Clear of the notch in landscape: the viewport covers the whole screen (`viewport-fit=cover`).
+          'pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]',
           'text-foreground group/body font-sans antialiased [--footer-height:--spacing(14)] [--header-height:--spacing(14)] xl:[--footer-height:--spacing(24)]',
           // Rendered with the page rather than applied by a script, so the
           // house's colors are there on first paint and follow navigations.

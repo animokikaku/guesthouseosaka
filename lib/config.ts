@@ -1,6 +1,6 @@
 export const META_THEME_COLORS = {
-  light: '#ffffff',
-  dark: '#09090b'
+  light: '#fbfbfb',
+  dark: '#0a0a0a'
 }
 
 /** The production origin, for canonical links when `VITE_APP_URL` isn't set. */
