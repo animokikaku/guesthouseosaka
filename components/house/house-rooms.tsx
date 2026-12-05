@@ -55,8 +55,9 @@ export function HouseRooms({
           {note && <p className={TEXT_CLASS}>{note}</p>}
           {/*
            * As many across as fit, the rest below: every room shows, however many
-           * there are. The narrowest an item gets still fits the longest name and
-           * starting price on one line (French's "Chambre 208 dès 58 000 JPY").
+           * there are. The narrowest an item gets fits a usual name and starting
+           * price on one line (French's "Chambre 208 dès 58 000 JPY"); a longer
+           * pair puts the price under the name.
            */}
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
             {rooms.available.map((room) => (
@@ -149,13 +150,14 @@ function RoomItem({
         }
       >
         <ItemContent>
-          <ItemTitle className="whitespace-nowrap">
-            {t('room', { number: room.roomNumber })}
+          {/* The price goes under the name when a long name and price don't fit the item's width. */}
+          <ItemTitle className="flex-wrap gap-x-2 gap-y-0.5">
+            <span className="whitespace-nowrap">{t('room', { number: room.roomNumber })}</span>
             {room.price !== null && (
               // Right after the name and quieter than it, so an item is no wider than its words.
               <span
                 data-slot="room-price"
-                className="text-muted-foreground font-normal tabular-nums"
+                className="text-muted-foreground font-normal whitespace-nowrap tabular-nums"
               >
                 {roomPrice(room.price, pricesFrom)}
               </span>

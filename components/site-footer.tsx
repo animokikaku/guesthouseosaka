@@ -23,7 +23,8 @@ export function SiteFooter({ settings, year }: SiteFooterProps) {
       // Pages opt in with a marker class: `footer-snap` makes the footer a
       // scroll-snap target. The page leaves the DOM on navigation, so it
       // doesn't outlive it.
-      className="md:group-has-[.footer-snap]/body:snap-end"
+      // Clear of the home indicator at the end of the page.
+      className="pb-[env(safe-area-inset-bottom,0px)] md:group-has-[.footer-snap]/body:snap-end"
     >
       <div className="container-wrapper px-4 xl:px-6">
         <div className="flex min-h-(--footer-height) flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:flex-nowrap">

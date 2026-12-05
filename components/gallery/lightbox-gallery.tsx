@@ -292,7 +292,7 @@ export function LightboxGallery({
             back arrow lands where the page's back button sat. */}
         <div
           className={cn(
-            'absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-4 z-1',
+            'absolute top-[calc(1rem+env(safe-area-inset-top,0px))] left-[calc(1rem+env(safe-area-inset-left,0px))] z-1',
             chromeGestureHideClass,
             mobileChromeZoomHideClass
           )}
@@ -309,7 +309,7 @@ export function LightboxGallery({
         {!solo && (
           <div
             className={cn(
-              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) left-4 z-1 hidden items-center md:flex',
+              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) left-[calc(1rem+env(safe-area-inset-left,0px))] z-1 hidden items-center md:flex',
               chromeGestureHideClass,
               chromeZoomHideClass
             )}
@@ -321,7 +321,7 @@ export function LightboxGallery({
         {!solo && (
           <div
             className={cn(
-              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) right-4 z-1 hidden items-center md:flex',
+              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) right-[calc(1rem+env(safe-area-inset-right,0px))] z-1 hidden items-center md:flex',
               chromeGestureHideClass,
               chromeZoomHideClass
             )}
@@ -332,7 +332,7 @@ export function LightboxGallery({
 
         <div
           className={cn(
-            'absolute top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-3 z-1 flex gap-2',
+            'absolute top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-1 flex gap-2',
             chromeGestureHideClass,
             // On mobile, zoom also hides the top controls — the media fills the screen.
             mobileChromeZoomHideClass
@@ -366,7 +366,7 @@ export function LightboxGallery({
           className={cn(
             // Click-through the inset band; caption opts back in for text selection.
             'pointer-events-none absolute inset-x-0 bottom-0 z-1 flex flex-col items-center gap-3',
-            'px-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]',
+            'pr-[calc(0.75rem+env(safe-area-inset-right,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.75rem+env(safe-area-inset-left,0px))]',
             chromeGestureHideClass,
             // Zoom hides the bottom placard (the zoomed media pans under it).
             chromeZoomHideClass,

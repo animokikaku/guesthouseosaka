@@ -62,7 +62,7 @@ export function MobileNav({ items, className }: { items: NavItems; className?: s
             data-slot="mobile-nav-content"
             className="bg-background/90 no-scrollbar data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 h-full w-full max-w-none overflow-y-auto overscroll-contain rounded-none border-none p-0 shadow-none ring-0 backdrop-blur duration-100 outline-none"
           >
-            <div className="flex flex-col gap-12 p-6">
+            <div className="flex flex-col gap-12 p-6 pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1.5rem+env(safe-area-inset-left,0px))]">
               <div className="flex flex-col gap-4">
                 <div className="text-muted-foreground text-sm font-medium">{t('menu_label')}</div>
                 <div className="flex flex-col gap-3">

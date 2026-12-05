@@ -176,6 +176,17 @@
     }
   }
 
+  /* Taps fire at once: controls never double-tap to zoom. */
+  :is(a, button, summary, label, [role='button'], [role='tab']) {
+    touch-action: manipulation;
+  }
+
+  /* A long press on a control doesn't select its label; content stays selectable. */
+  :is(button, [role='button'], [role='tab']) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   body {
     font-synthesis-weight: none;
     text-rendering: optimizeLegibility;

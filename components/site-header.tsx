@@ -36,6 +36,8 @@ export function SiteHeader({ houseItems }: { houseItems: NavGroupItem[] }) {
       className={cn(
         // Named so page transitions leave it in place rather than crossfading it.
         'bg-background fixed inset-x-0 top-0 z-50 w-full [view-transition-name:site-header]',
+        // Fixed, so outside the body's notch padding.
+        'pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]',
         'sm:supports-backdrop-filter:bg-background/60 sm:backdrop-blur'
       )}
     >

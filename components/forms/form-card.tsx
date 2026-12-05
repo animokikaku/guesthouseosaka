@@ -66,13 +66,18 @@ export function FormCard({
             form={formId}
             disabled={isSubmitting || !turnstile.token}
             aria-busy={isSubmitting}
+            className="relative"
           >
+            {/* Over the label, which stays in place (and named), so the button keeps its width while sending. */}
             {isSubmitting ? (
-              <span aria-hidden="true" className="inline-flex animate-spin">
-                <Loader2Icon />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                <Loader2Icon className="animate-spin" />
               </span>
             ) : null}
-            {t('label')}
+            <span className={cn(isSubmitting && 'opacity-0')}>{t('label')}</span>
           </Button>
         </Field>
       </CardFooter>

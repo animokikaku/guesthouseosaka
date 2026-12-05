@@ -231,7 +231,7 @@ function RoomsSheet({ groups, chosen, onChoose, controlProps }: ControlProps) {
                 // A checkbox drawn as a row with a tick, tall enough for a finger.
                 <label
                   key={room.key}
-                  className="has-focus-visible:bg-muted flex h-12 items-center gap-2.5 rounded-sm text-[15px]"
+                  className="has-focus-visible:bg-muted flex min-h-12 items-center gap-2.5 rounded-sm py-1.5 text-[15px]"
                 >
                   <input
                     type="checkbox"
@@ -275,13 +275,16 @@ function RoomDetails({ room, pricesFrom }: { room: RoomOption; pricesFrom?: bool
 
   return (
     <>
-      <span className="min-w-20 whitespace-nowrap">{t('room', { number: room.roomNumber })}</span>
-      <span className="text-muted-foreground flex flex-1 items-center gap-1.5 whitespace-nowrap [&>svg]:size-3.5">
-        <Icon />
-        {when}
+      {/* The date goes under the name where a long name and price leave no room beside it. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <span className="min-w-20 whitespace-nowrap">{t('room', { number: room.roomNumber })}</span>
+        <span className="text-muted-foreground flex items-center gap-1.5 whitespace-nowrap [&>svg]:size-3.5 [&>svg]:shrink-0">
+          <Icon />
+          {when}
+        </span>
       </span>
       {room.price !== null && (
-        <Badge variant="outline" className="tabular-nums">
+        <Badge variant="outline" className="shrink-0 tabular-nums">
           {roomPrice(room.price, pricesFrom)}
         </Badge>
       )}

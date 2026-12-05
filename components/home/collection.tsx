@@ -106,7 +106,8 @@ type CollectionImageProps = {
 function CollectionImage({ image }: CollectionImageProps) {
   const wide = toGalleryImageProps(image, { width: 800, height: 400 })
   const square = toGalleryImageProps(image, { width: 800, height: 800 })
-  if (!wide || !square) return null
+  // A house without its photo yet (a draft) keeps the photo's space, so the cards' rows stay aligned.
+  if (!wide || !square) return <div className="bg-muted aspect-2/1 w-full md:aspect-square" />
 
   // Card widths in the home page's collection grid: the nested
   // container-wrapper/container padding (32px a side, 48px from lg) and the
@@ -122,7 +123,7 @@ function CollectionImage({ image }: CollectionImageProps) {
       <SanityImage
         {...square}
         sizes="(min-width: 1280px) 373px, (min-width: 1024px) calc(33.33vw - 53px), calc(33.33vw - 43px)"
-        className="hidden aspect-square w-full object-cover transition-transform duration-300 group-focus-visible:scale-[1.02] md:block pointer-fine:group-hover:scale-[1.02]"
+        className="ease-out-ui hidden aspect-square w-full object-cover transition-transform duration-300 group-focus-visible:scale-[1.02] md:block pointer-fine:group-hover:scale-[1.02]"
       />
     </>
   )

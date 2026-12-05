@@ -9,7 +9,7 @@ function GlobalMessage({ title, children }: { title: string; children: ReactNode
     <div
       style={{
         fontFamily: 'system-ui, sans-serif',
-        height: '100vh',
+        height: '100svh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
