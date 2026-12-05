@@ -1,3 +1,5 @@
+import { DataToggle, useDataset } from '@/playwright/gallery/data-toggle'
+import french from '@/messages/fr.json'
 import { Collection } from '@/components/home/collection'
 import type { RoomsByHouse } from '@/lib/rooms'
 import messages from '@/messages/en.json'
@@ -47,6 +49,63 @@ export function WithRooms() {
       <main className="mx-auto max-w-5xl p-6">
         <Collection houses={houses} rooms={rooms} />
       </main>
+    </IntlProvider>
+  )
+}
+
+/*
+ * The worst realistic houses, behind a toggle (`?data=`). Sanity sets no
+ * length on a house's title or description (studio/schemaTypes/documents/house.ts),
+ * so: a long translated title, a description an editor pasted in full, a
+ * house with no title or image yet, and the longest badge (French, plural).
+ */
+const DATASETS = ['Demo', 'Worst case', 'One'] as const
+
+const worstHouses: House[] = [
+  {
+    ...houses[0],
+    title: 'Maison Orange — résidence partagée de Tamatsukuri',
+    description:
+      'Un grand salon de style japonais, une cuisine équipée ouverte à tous, des chambres privées meublées, le Wi-Fi par fibre optique et une laverie gratuite, à huit minutes à pied de la gare de Tamatsukuri sur la ligne circulaire JR Osaka.'
+  },
+  { ...houses[1], title: null, description: null, image: { ...houses[1].image, asset: null } },
+  { ...houses[2], title: 'Lemon', description: 'Namba.' }
+]
+
+const worstRooms: RoomsByHouse = {
+  orange: {
+    today: '2026-11-22',
+    available: [],
+    upcoming: Array.from({ length: 12 }, (_, i) => ({
+      roomNumber: String(201 + i),
+      availableFrom: '2026-12-08',
+      price: 58000
+    }))
+  },
+  apple: {
+    today: '2026-11-22',
+    available: [{ roomNumber: '1', availableFrom: null, price: null }],
+    upcoming: []
+  },
+  lemon: null
+}
+
+export function WorstCase() {
+  const dataset = useDataset(DATASETS)
+  return (
+    <IntlProvider
+      locale={dataset === 'Demo' ? 'en' : 'fr'}
+      // The French catalog has the English one's shape (see docs/i18n.md).
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      messages={dataset === 'Demo' ? messages : (french as unknown as typeof messages)}
+    >
+      <main className="mx-auto max-w-5xl p-6">
+        <Collection
+          houses={dataset === 'Demo' ? houses : dataset === 'One' ? [houses[0]] : worstHouses}
+          rooms={dataset === 'Worst case' ? worstRooms : rooms}
+        />
+      </main>
+      <DataToggle states={DATASETS} />
     </IntlProvider>
   )
 }
