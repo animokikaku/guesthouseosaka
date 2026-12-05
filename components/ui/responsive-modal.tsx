@@ -38,7 +38,8 @@ export function ResponsiveModal({ children, trigger, title }: ResponsiveModalPro
             <DrawerTitle>{title}</DrawerTitle>
             <DrawerDescription className="sr-only">{title}</DrawerDescription>
           </DrawerHeader>
-          <DrawerBody>{children}</DrawerBody>
+          {/* No footer to clear the home bar, so the body does. */}
+          <DrawerBody className="pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">{children}</DrawerBody>
         </DrawerContent>
       </Drawer>
     )

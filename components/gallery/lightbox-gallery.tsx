@@ -309,7 +309,7 @@ export function LightboxGallery({
         {!solo && (
           <div
             className={cn(
-              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) left-4 z-1 hidden items-center md:flex',
+              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) left-[calc(1rem+env(safe-area-inset-left,0px))] z-1 hidden items-center md:flex',
               chromeGestureHideClass,
               chromeZoomHideClass
             )}
@@ -321,7 +321,7 @@ export function LightboxGallery({
         {!solo && (
           <div
             className={cn(
-              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) right-4 z-1 hidden items-center md:flex',
+              'absolute top-(--lb-inset-top) bottom-(--lb-inset-bottom) right-[calc(1rem+env(safe-area-inset-right,0px))] z-1 hidden items-center md:flex',
               chromeGestureHideClass,
               chromeZoomHideClass
             )}
