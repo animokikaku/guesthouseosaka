@@ -86,71 +86,33 @@ When the user asks for a sketch, or to try or explore a design, the goal is a qu
 
 ## Oracle tests
 
-This repository tests its design with `@tanstack/oracles`. An oracle
-captures the code's design as laws and enforces them against an independent
-model. Work oracle first, production second.
+`lib/__tests__/*.oracle.test.ts` test the room sync, the cache key and the
+redirects with `@tanstack/oracles`: each file states what the code promises as
+laws and checks them against an independent model.
 
-**Who owns what.** The laws belong to the people who maintain this
-repository: what the code promises, the authority for each promise, and its
-limits. Propose a law, but do not adopt or change one without their
-approval. The production code that the oracles own is yours. Whenever you
-change it, do a good job, not a minimal or lazy one: the fast, small,
-elegant version, as an optimizing compiler for the oracle would write it.
-Anything that keeps every oracle passing is allowed, so a big refactor is
-fine when it makes the code better; the oracle is the review. Keep it in
-proportion to the task: improve the code the work touches, and when you see
-a larger win elsewhere, offer it instead of turning the task into a long
-optimization project.
-
-**How the work goes.**
-
-- **Probe first.** Before you propose anything, call the real code with
-  small scripts and show what they print. Every law and every finding comes
-  with a probe that can be rerun.
-- **Propose the laws, then build only the approved ones.** Each law is a
-  "For every …" sentence with where its promise is written: the docs, a
-  test, or a maintainer's decision. A question nobody has decided is fine:
-  state it as a limit.
-- **Red first, like TDD, but the oracle goes red.** A bug becomes a law and
-  a history that fail on the unchanged code. Then fix production at once,
-  and show the run going green.
-- **Never weaken or quarantine an oracle:** no skip, no `test.fails`, no
-  loosened expectation, no switch that turns a check off.
-- **Build the strongest model the laws need.** Compare every observable
-  result they speak about. The model states the rule a user relies on,
-  never the code's algorithm, even when the docs describe that algorithm.
-  Give each law a calibration: a wrong answer the check must reject.
-- **Run the oracles only through the gap check, never Vitest alone.** It
-  prints each test file's result first, then each gap as it is judged, and
-  ends with one `oracle-gaps: done` line. A run
-  can take minutes: start it in the background with output to a log at a
-  path of its own (never a fixed path under `/tmp`), and read the new lines
-  every few seconds, acting on a failure first. Stop a
-  run only by the process ID you recorded, never by name.
-- **Green is not done.** A gap is a change to the owned code that no law
-  notices. There are no equivalent mutants: never call one equivalent.
-  Widen the histories or the check until the oracle sees it, and keep going
-  until a bug or a design question turns up.
-- **Report classes of bugs:** the rule broken, and the measured share of
-  generated inputs that break it. Never call one minor.
-
-**Skills.**
-
-- To explore an area of the code (or the whole repository), find where an
-  oracle would help, or propose a new one, read
-  `node_modules/@tanstack/oracles/skills/oracles-explore/SKILL.md` in full
-  and follow it.
-- Before you create or change an oracle, or change production code that an
-  oracle owns, read `node_modules/@tanstack/oracles/skills/oracles-design/SKILL.md`
-  in full and follow it.
-- Before you review oracle work, read
-  `node_modules/@tanstack/oracles/skills/oracles-review/SKILL.md` in full.
-- Before you act on review findings, read
-  `node_modules/@tanstack/oracles/skills/oracles-evaluate-review/SKILL.md` in
-  full.
-- Lint: not available here (the oracle ESLint plugin needs typescript-eslint, which does not support TypeScript 7 yet). Run `bun run check` (oxlint) instead.
-- Typecheck each oracle file after you edit it (Vitest strips types without
-  checking them).
-- Oracle files: `lib/__tests__/*.oracle.test.ts`. Gap check: `bun run test:oracles` (add any newly owned file to its `--source` list).
+- The laws belong to the maintainers. Propose a law or a change to one, with
+  where its promise is written, and wait for approval; record the answer in
+  the oracle file as `Decision by <name>, <date>: …`
+- Red first: a bug becomes a law and a history that fail on the unchanged
+  code, then fix production and show the run going green
+- Never weaken an oracle to make code pass: no skip, no `test.fails`, no
+  loosened expectation. Every law keeps a calibration, a wrong answer its
+  check must reject
+- Run the oracles through the gap check, `bun run test:oracles`, not Vitest
+  alone (add a newly owned file to its `--source` list). It takes about a
+  minute and ends with one `oracle-gaps: done` line; send its output to a log
+  of its own. It writes `.oracle-gaps-<pid>/` in the repo root while it runs,
+  so run `bun run check`, `format:check` and `knip` after it
+- A gap is a change to the owned code that no law notices: widen the histories
+  or the check until one does. `lib/rooms.ts` M12 and M18 are known (the
+  mutants change nothing a sort can observe)
+- Typecheck an oracle file after editing it (Vitest strips types unchecked).
+  The oracle ESLint plugin doesn't support TypeScript 7 yet; `bun run check`
+  lints the files with oxlint
+- The `oracles-explore`, `oracles-design`, `oracles-review` and
+  `oracles-evaluate-review` skills (in
+  `node_modules/@tanstack/oracles/skills/<name>/SKILL.md`) cover finding where
+  an oracle helps, writing or changing one, reviewing one, and acting on a
+  review. Read the one that fits before oracle work
 
 <!-- END @tanstack/oracles -->
