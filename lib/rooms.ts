@@ -1,4 +1,4 @@
-import type { Room } from '@/lib/rooms-sync/room'
+import { ROOM_NUMBER, type Room } from '@/lib/rooms-sync/room'
 import { isHouseIdentifier, type HouseIdentifier } from '@/lib/types'
 
 /** What the site shows of a room. */
@@ -71,12 +71,15 @@ export function roomKey(house: HouseIdentifier, roomNumber: string) {
   return `${house}-${roomNumber}`
 }
 
-/** The house and room number of a {@link roomKey}, or null when it isn't one. */
+/**
+ * The house and room number of a {@link roomKey}, or null when it isn't one:
+ * a house, a hyphen, then a room number a sync would accept (`orange-#` is none).
+ */
 export function parseRoomKey(key: string) {
   const separator = key.indexOf('-')
   const house = key.slice(0, separator)
   const roomNumber = key.slice(separator + 1)
-  if (separator === -1 || !isHouseIdentifier(house) || roomNumber === '') return null
+  if (separator === -1 || !isHouseIdentifier(house) || !ROOM_NUMBER.test(roomNumber)) return null
   return { house, roomNumber }
 }
 
