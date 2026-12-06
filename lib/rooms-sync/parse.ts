@@ -4,7 +4,7 @@
  * (`Nov 11th 2026`, `2027may17`), where the Japanese ones are numeric.
  */
 import { parse, type HTMLElement } from 'node-html-parser'
-import type { Room, RoomStatus } from './room'
+import { ROOM_NUMBER, type Room, type RoomStatus } from './room'
 
 /** The page doesn't have the layout this parser expects; nothing in it can be trusted. */
 export class ParseError extends Error {
@@ -18,16 +18,17 @@ export interface ParsedRoom extends Omit<Room, 'status'> {
   statusText: string
 }
 
-// Both languages, normalized by `normalizeText` and lowercased.
-const STATUSES: Record<string, RoomStatus> = {
-  空室: 'available',
-  空室予定: 'upcoming',
-  入居中: 'occupied',
-  available: 'available',
-  vacancy: 'available',
-  'available soon': 'upcoming',
-  'n/a': 'occupied'
-}
+// Both languages, as `normalizeStatus` reads them: folded, lowercased and without whitespace.
+// A Map, so a label such as `constructor` finds nothing an object inherits.
+const STATUSES = new Map<string, RoomStatus>([
+  ['空室', 'available'],
+  ['空室予定', 'upcoming'],
+  ['入居中', 'occupied'],
+  ['available', 'available'],
+  ['vacancy', 'available'],
+  ['availablesoon', 'upcoming'],
+  ['n/a', 'occupied']
+])
 
 // The columns read, and a word their headers contain once whitespace is removed
 // (listings order `管理費` and `共益費` differently).
@@ -54,9 +55,12 @@ function childrenNamed(element: HTMLElement, tagName: string): HTMLElement[] {
   return element.children.filter((child) => child.tagName === tagName)
 }
 
-/** Maps a Japanese or English status label to the shared enum, or null for one it doesn't know. */
+/**
+ * Maps a Japanese or English status label to the shared enum, or null for one it doesn't know.
+ * Whitespace and line breaks inside a label don't count (`空室 予定`, `Available  Soon`).
+ */
 export function normalizeStatus(label: string): RoomStatus | null {
-  return STATUSES[label.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase()] ?? null
+  return STATUSES.get(label.normalize('NFKC').replace(/\s/g, '').toLowerCase()) ?? null
 }
 
 /** `2026/11/27`, `2026-11-27`, `2026年11月27日` or `20261127` as `2026-11-27`; null for anything else or an impossible date. */
@@ -115,11 +119,18 @@ export function parseListing(html: string, propertyId: string): ParsedRoom[] {
 
     const cells = childrenNamed(row, 'TD')
     if (cells.length <= COLUMNS.fees) {
-      throw new ParseError(`Row has ${cells.length} cells, expected at least ${COLUMNS.fees + 1}`)
+      throw new ParseError(`Row has ${cells.length} cells, expected more than ${COLUMNS.fees}`)
     }
 
-    // The status cell holds the label and, for upcoming rooms, the date under it.
-    const [statusText = '', dateText] = cellLines(cells[COLUMNS.status])
+    // The status cell holds the label and, for upcoming rooms, the date under it. A label
+    // broken over lines (`空室<br>予定`) is read whole: it's the most leading lines that name one.
+    const statusLines = cellLines(cells[COLUMNS.status])
+    let labelLines = 1
+    for (let count = 2; count <= statusLines.length; count++) {
+      if (normalizeStatus(statusLines.slice(0, count).join(' '))) labelLines = count
+    }
+    const statusText = statusLines.slice(0, labelLines).join(' ')
+    const dateText = statusLines[labelLines]
     const area = cellLines(cells[COLUMNS.area]).join(' ')
     const [rent, deposit] = cellLines(cells[COLUMNS.rent])
     const [commonFee] = cellLines(cells[COLUMNS.fees])
@@ -140,7 +151,6 @@ export function parseListing(html: string, propertyId: string): ParsedRoom[] {
   return rooms
 }
 
-const ROOM_NUMBER = /^[\dA-Za-z-]{1,10}$/
 const MAX_YEN = 1_000_000
 
 function inRange(value: number | null, min: number, max: number) {

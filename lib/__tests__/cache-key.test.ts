@@ -8,10 +8,7 @@ describe('withoutTrackingParams', () => {
       new URL('https://guesthouseosaka.com/en/orange/gallery?utm_source=ig&photo=3&fbclid=abc')
     )
     expect(url.pathname + url.search).toBe('/en/orange/gallery?photo=3')
-    expect(tracking).toEqual([
-      ['utm_source', 'ig'],
-      ['fbclid', 'abc']
-    ])
+    expect(tracking).toEqual(['utm_source=ig', 'fbclid=abc'])
   })
 
   it('leaves the query string empty when it only tracked', () => {
@@ -31,7 +28,7 @@ describe('withoutTrackingParams', () => {
 })
 
 describe('withTrackingParams', () => {
-  const tracking: [string, string][] = [['utm_source', 'newsletter']]
+  const tracking = ['utm_source=newsletter']
 
   it('adds the parameters back to a redirect within the site', () => {
     expect(withTrackingParams('/en/orange?photo=2', tracking)).toBe(

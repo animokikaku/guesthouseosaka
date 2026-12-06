@@ -24,37 +24,51 @@ const TRACKING_PARAMS = new Set([
   'yclid'
 ])
 
-function isTrackingParam(name: string) {
+/** Whether a raw `name=value` piece of a query is a tracking parameter, by its decoded name. */
+function isTrackingParam(piece: string) {
+  // The leading `&` keeps a leading `?` in the piece, which the constructor would drop.
+  const [name = ''] = new URLSearchParams(`&${piece}`).keys()
   return name.startsWith('utm_') || TRACKING_PARAMS.has(name)
 }
 
-/** `url` without its tracking parameters, and the parameters it had, in order. */
+/**
+ * `url` without its tracking parameters, and the parameters it had, in order,
+ * as written. The query is split into its raw pieces rather than rebuilt from
+ * `searchParams`, which would re-encode the others (`?flag` → `?flag=`,
+ * `%20` → `+`, bytes that aren't UTF-8 → U+FFFD) and change the cache key.
+ */
 export function withoutTrackingParams(url: URL) {
-  const tracking = [...url.searchParams].filter(([name]) => isTrackingParam(name))
+  const pieces = url.search.slice(1).split('&')
+  const tracking = pieces.filter(isTrackingParam)
   if (tracking.length === 0) return { url, tracking }
 
+  const kept = pieces.filter((piece) => !isTrackingParam(piece))
   const stripped = new URL(url)
-  stripped.search = new URLSearchParams(
-    [...url.searchParams].filter(([name]) => !isTrackingParam(name))
-  ).toString()
+  stripped.search = kept.length === 0 ? '' : `?${kept.join('&')}`
   return { url: stripped, tracking }
 }
 
 /**
- * A redirect's `Location` with the tracking parameters added back, so a
- * campaign keeps its attribution through the site's own redirects (legacy
- * URLs, trailing slashes, the locale prefix). Other locations are kept as is.
+ * A redirect's `Location` with the tracking parameters added back, byte for
+ * byte and before the hash, so a campaign keeps its attribution through the
+ * site's own redirects (legacy URLs, trailing slashes, the locale prefix).
+ * Other locations (`https://…`, `//host`, `/\host`) are kept as is.
  */
-export function withTrackingParams(location: string, tracking: [string, string][]) {
-  if (tracking.length === 0 || !location.startsWith('/') || location.startsWith('//')) {
-    return location
-  }
-  const url = new URL(location, 'http://localhost')
-  for (const [name, value] of tracking) url.searchParams.append(name, value)
-  return url.pathname + url.search + url.hash
+export function withTrackingParams(location: string, tracking: readonly string[]) {
+  if (tracking.length === 0 || !/^\/(?![/\\])/.test(location)) return location
+  const hash = location.indexOf('#')
+  const head = hash === -1 ? location : location.slice(0, hash)
+  const separator = head.includes('?') ? '&' : '?'
+  return head + separator + tracking.join('&') + location.slice(head.length)
 }
 
 /** Whether the `Cookie` header sets `name`, whatever its value. */
 export function hasCookie(cookieHeader: string | null, name: string) {
-  return (cookieHeader ?? '').split(';').some((pair) => pair.trim().startsWith(`${name}=`))
+  // A cookie's name is what comes before its first `=`, with the spaces and
+  // tabs on both sides trimmed (and nothing else), as the app's parser
+  // (cookie-es) and RFC 6265 §5.2 read it.
+  return (cookieHeader ?? '').split(';').some((pair) => {
+    const equals = pair.indexOf('=')
+    return equals !== -1 && pair.slice(0, equals).replace(/^[\t ]+|[\t ]+$/g, '') === name
+  })
 }

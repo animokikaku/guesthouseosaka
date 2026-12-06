@@ -9,6 +9,9 @@ export function isFresh(checkedAt: string | null) {
   return checkedAt !== null && Date.now() - Date.parse(checkedAt) <= MAX_AGE_MS
 }
 
+/** A plausible room number, as a listing writes it (`208`, `2-08`, `B1`): a sync rejects a listing with another, and a room key holds only these. */
+export const ROOM_NUMBER = /^[\dA-Za-z-]{1,10}$/
+
 /** What a room's listing says about it: free now, free from `availableFrom`, or taken. */
 export type RoomStatus = 'available' | 'upcoming' | 'occupied'
 

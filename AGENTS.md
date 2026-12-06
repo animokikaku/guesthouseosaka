@@ -81,3 +81,38 @@ When the user asks for a sketch, or to try or explore a design, the goal is a qu
 - [Internationalization](docs/i18n.md)
 - [Testing](docs/testing.md)
 - [Room Availability](docs/rooms.md)
+
+<!-- BEGIN @tanstack/oracles (template 4) -->
+
+## Oracle tests
+
+`lib/__tests__/*.oracle.test.ts` test the room sync, the cache key and the
+redirects with `@tanstack/oracles`: each file states what the code promises as
+laws and checks them against an independent model.
+
+- The laws belong to the maintainers. Propose a law or a change to one, with
+  where its promise is written, and wait for approval; record the answer in
+  the oracle file as `Decision by <name>, <date>: …`
+- Red first: a bug becomes a law and a history that fail on the unchanged
+  code, then fix production and show the run going green
+- Never weaken an oracle to make code pass: no skip, no `test.fails`, no
+  loosened expectation. Every law keeps a calibration, a wrong answer its
+  check must reject
+- Run the oracles through the gap check, `bun run test:oracles`, not Vitest
+  alone (add a newly owned file to its `--source` list). It takes about a
+  minute and ends with one `oracle-gaps: done` line; send its output to a log
+  of its own. It writes `.oracle-gaps-<pid>/` in the repo root while it runs,
+  so run `bun run check`, `format:check` and `knip` after it
+- A gap is a change to the owned code that no law notices: widen the histories
+  or the check until one does. `lib/rooms.ts` M12 and M18 are known (the
+  mutants change nothing a sort can observe)
+- Typecheck an oracle file after editing it (Vitest strips types unchecked).
+  The oracle ESLint plugin doesn't support TypeScript 7 yet; `bun run check`
+  lints the files with oxlint
+- The `oracles-explore`, `oracles-design`, `oracles-review` and
+  `oracles-evaluate-review` skills (in
+  `node_modules/@tanstack/oracles/skills/<name>/SKILL.md`) cover finding where
+  an oracle helps, writing or changing one, reviewing one, and acting on a
+  review. Read the one that fits before oracle work
+
+<!-- END @tanstack/oracles -->

@@ -1,8 +1,17 @@
 // @vitest-environment node
 
-import { negotiateLocale, resolveLegacyRedirect } from '../redirects'
+import { negotiateLocale, resolveRedirect } from '../redirects'
 
-describe('resolveLegacyRedirect', () => {
+const request = (pathname: string) => ({
+  pathname,
+  search: '',
+  origin: 'https://guesthouseosaka.test',
+  acceptLanguage: null,
+  cookieLocale: undefined,
+  dataset: 'production' as const
+})
+
+describe('resolveRedirect', () => {
   it.each([
     ['/jp', '/ja'],
     ['/jp/faq', '/ja/faq'],
@@ -19,8 +28,8 @@ describe('resolveLegacyRedirect', () => {
     ['/en/blog', '/en'],
     ['/en/reservation', '/en/contact'],
     ['/zh-cn/contact-us', '/zh-cn/contact']
-  ])('sends %s to %s', (from, to) => {
-    expect(resolveLegacyRedirect(from)).toBe(to)
+  ])('sends %s permanently to %s', (from, to) => {
+    expect(resolveRedirect(request(from))).toEqual({ location: to, status: 308, headers: {} })
   })
 
   // Only whole segments match, and current pages are left alone.
@@ -29,11 +38,14 @@ describe('resolveLegacyRedirect', () => {
     '/en/orange',
     '/en/orange/gallery',
     '/en/contact',
-    '/japan',
     '/en/blogger',
     '/en/column/old-post'
   ])('leaves %s alone', (pathname) => {
-    expect(resolveLegacyRedirect(pathname)).toBeUndefined()
+    expect(resolveRedirect(request(pathname))).toBeUndefined()
+  })
+
+  it('sends /japan, which is no old prefix, to the visitor language', () => {
+    expect(resolveRedirect(request('/japan'))).toMatchObject({ location: '/en/japan', status: 307 })
   })
 })
 
