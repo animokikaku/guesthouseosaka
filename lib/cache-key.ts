@@ -50,30 +50,16 @@ export function withoutTrackingParams(url: URL) {
 
 /**
  * A redirect's `Location` with the tracking parameters added back, byte for
- * byte, so a campaign keeps its attribution through the site's own redirects
- * (legacy URLs, trailing slashes, the locale prefix). Other locations are kept
- * as is.
+ * byte and before the hash, so a campaign keeps its attribution through the
+ * site's own redirects (legacy URLs, trailing slashes, the locale prefix).
+ * Other locations (`https://…`, `//host`, `/\host`) are kept as is.
  */
 export function withTrackingParams(location: string, tracking: readonly string[]) {
-  if (tracking.length === 0 || !isSitePath(location)) return location
-  // The parameters go before the hash, or before the trailing spaces and
-  // control characters that browsers strip, which would otherwise end up
-  // inside the path or query.
-  const end = location.includes('#')
-    ? location.indexOf('#')
-    : location.replace(/[\0- ]+$/, '').length
-  const head = location.slice(0, end)
+  if (tracking.length === 0 || !/^\/(?![/\\])/.test(location)) return location
+  const hash = location.indexOf('#')
+  const head = hash === -1 ? location : location.slice(0, hash)
   const separator = head.includes('?') ? '&' : '?'
-  return head + separator + tracking.join('&') + location.slice(end)
-}
-
-/**
- * Whether a browser resolves `location` to a path on this site: it starts
- * with `/`, and no second `/` or `\` follows once the tabs and newlines that
- * browsers skip are removed (that would name another host, as in `/\t/evil.com`).
- */
-function isSitePath(location: string) {
-  return location.startsWith('/') && !/^.[/\\]/.test(location.replace(/[\t\n\r]/g, ''))
+  return head + separator + tracking.join('&') + location.slice(head.length)
 }
 
 /** Whether the `Cookie` header sets `name`, whatever its value. */

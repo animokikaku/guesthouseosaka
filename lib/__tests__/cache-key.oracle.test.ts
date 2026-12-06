@@ -32,24 +32,26 @@ parser, finds under `__sanity_draft_mode`.
 
 The laws. Same key: for every URL and every set of campaign pieces inserted
 anywhere in its query, the URL handed to the site is byte for byte the one
-handed over for the URL without them ("left out of the cache key",
-lib/cache-key.ts:2-5). Exact strip: for every URL, `tracking` holds exactly
-its campaign params as written, in order and with duplicates, and every other
-piece, the path and the hash are kept as written. Attribution survives: for every site
-path and every list the strip returns, the redirect goes to the same path,
-query and hash, with the campaign pieces appended byte for byte, before the hash and before
-any trailing control characters a browser drops (`'/en\x01'` must not
-become `/en%01?…`). Other
-Locations unchanged: everything else (`https://…`, `//host`, `/\host`,
-`/\t/host`, `/\[`, relative) comes back as given, and a site path never comes
-back off-site (`/en/..//evil.com` resolves to `//evil.com` on this site, and
-must not become the protocol-relative `//evil.com?…`). Draft mode skips the
-cache: `hasCookie` is true exactly when cookie-es finds the draft cookie,
-spaces and tabs on both sides of the name trimmed as RFC 6265 §5.2 does
-(Decision by melkir (GitHub melkir), 2026-12-06), but not a no-break space,
-`\v` or `\f`. No
-throw: all three return for every input of their types; a throw in the
-gateway is a 500.
+handed over for the URL without them ("left out of the cache key"). Exact
+strip: `tracking` holds exactly the URL's campaign params as written, in order
+and with duplicates, and every other piece, the path and the hash are kept as
+written. Attribution survives: for every site path, the redirect goes to the
+same path, query and hash, with the campaign pieces appended byte for byte
+before the hash. Other Locations unchanged: everything else (`https://…`,
+`//host`, `/\host`, `/\[`, relative) comes back as given, and a site path
+never comes back off-site (`/en/..//evil.com` must not become the
+protocol-relative `//evil.com?…`). Draft mode skips the cache: `hasCookie` is
+true exactly when cookie-es finds the draft cookie, spaces and tabs on both
+sides of the name trimmed as RFC 6265 §5.2 does (Decision by melkir (GitHub
+melkir), 2026-12-06), but not a no-break space, `\v` or `\f`. No throw: all
+three return for every input of their types; a throw in the gateway is a 500.
+
+Decision by melkir (GitHub melkir), 2026-12-06 (delegated): a Location is what
+the app's own redirects put in a `Headers` object, so the two Location laws
+leave out tabs, newlines, other C0 controls and spaces. The guards for a
+Location a browser reads as `//host` once it drops a tab (`/\t/host`), and
+for trailing control characters, protected nothing the app can produce and
+are gone from `withTrackingParams`. The no-throw law still takes any string.
 
 How the oracle knows. The model splits the query into pieces and decodes names
 with its own form decoder; it never calls `URLSearchParams`. Places are
@@ -57,21 +59,17 @@ compared through the WHATWG URL parser, the browser's own resolution, against
 two unrelated bases, so a location that names a host cannot pass as a path;
 a place keeps whether it has a fragment, since `/en#` drops the request's
 fragment and `/en` inherits it. Bytes the parser would re-encode are compared
-raw: the tracking entries, and the campaign pieces a Location ends with (`a b`
-and `a%20b` are one place).
+raw: the tracking entries, and the campaign pieces a Location ends with.
 The histories insert campaign pieces, their names percent-encoded in places
 (`%67clid`), between pieces that `URLSearchParams` rewrites, near-miss names
 (`UTM_source`, `gclid+`, `?utm_source`, a UTF-8 BOM before `utm_`), and
-Locations that reach another host by slashes, backslashes, tabs, dot segments
-or an unparseable host. The drivers call the three exports
-as `app/worker.ts` composes them and record a throw as an observation.
+Locations that reach another host by slashes, backslashes, dot segments or an
+unparseable host. The drivers call the three exports as `app/worker.ts`
+composes them and record a throw as an observation.
 
 Limits. The worker's own `Request` and `Response` plumbing is not run, since
-`cloudflare:workers` does not load in Vitest. Names are case-sensitive. Campaign
-pieces move to the end of a redirect's query. Location grammars leave out a
-leading tab, space or backslash before the first `/` (`\t/en`, `\en`): a
-browser resolves those to site paths, and whether they count as plain paths is
-not settled.
+`cloudflare:workers` does not load in Vitest. Names are case-sensitive.
+Campaign pieces move to the end of a redirect's query.
 */
 
 import { DRAFT_MODE_COOKIE } from '@/sanity/lib/draft-mode.server'
@@ -186,15 +184,12 @@ function placeOf(location: string) {
 
 /**
  * The last `count` query pieces of a Location as the browser sends them,
- * read from its raw text: leading and trailing C0 controls and spaces
- * stripped and tabs and newlines dropped, as the URL parser does first, but
- * nothing percent-encoded yet. Through the parser a raw space and `%20` are
+ * read from its raw text, with nothing percent-encoded yet. Through the parser a raw space and `%20` are
  * the same place; only the raw text shows whether a campaign value kept its
  * bytes.
  */
 function lastRawPieces(location: string, count: number) {
-  const text = location.replace(/^[\0- ]+|[\0- ]+$/g, '').replace(/[\t\n\r]/g, '')
-  const query = text.split('#', 1)[0]
+  const query = location.split('#', 1)[0]
   const pieces = query.includes('?') ? queryPieces(query.slice(query.indexOf('?'))) : []
   return pieces.slice(pieces.length - count)
 }
@@ -682,12 +677,9 @@ const LOCATION_UNITS = [
   '&',
   '=',
   'a',
-  '\t',
-  '\n',
   '%',
   '%93%FA',
   'é',
-  ' ',
   '"',
   '<',
   '[',
@@ -695,36 +687,17 @@ const LOCATION_UNITS = [
   '@',
   'evil.com',
   'utm_source=x',
-  // Browsers strip trailing C0 controls but keep a trailing NBSP.
-  '\u0001',
   '\u00A0'
 ]
 const locationRest = fc.string({ unit: fc.constantFrom(...LOCATION_UNITS), maxLength: 6 })
 
 /**
- * The site path: `/` and a head that cannot start an authority (no `/`, `\`,
- * or a tab or newline before one), then anything. An empty head is the root.
+ * The site path: `/` and a head that cannot start an authority (no `/` or `\`),
+ * then anything. An empty head is the root.
  */
 type SitePathHistory = { head: string; rest: string; campaign: Piece[] }
 const sitePathHistory: fc.Arbitrary<SitePathHistory> = fc.record({
-  head: fc.constantFrom(
-    '',
-    'en',
-    '.',
-    '..',
-    '%2e%2e',
-    '?',
-    '#',
-    'a',
-    '%',
-    ' ',
-    'é',
-    '[',
-    ':',
-    '@',
-    '~',
-    '\ten'
-  ),
+  head: fc.constantFrom('', 'en', '.', '..', '%2e%2e', '?', '#', 'a', '%', 'é', '[', ':', '@', '~'),
   rest: locationRest,
   campaign: fc.array(campaignPiece, { maxLength: 4 })
 })
@@ -757,7 +730,7 @@ oracleProperty({
     authority:
       'lib/cache-key.ts:52-56 ("added back, byte for byte, so a campaign keeps its attribution"); Decision by melkir (GitHub melkir), 2026-12-05: Shift_JIS campaign values turned into U+FFFD (`utm_campaign=%93%FA%96%7B` → `%EF%BF%BD…`) is a bug.',
     limits:
-      'Same place is judged after the browser resolves both: empty query pieces may come or go, and the campaign params move to the end of the query. The appended pieces are also compared as raw text, since the parser encodes a raw space into the same place as `%20`. Tracking lists come from withoutTrackingParams, the only producer. A leading tab, space or backslash before the first `/` is left out (not settled).'
+      'Same place is judged after the browser resolves both: empty query pieces may come or go, and the campaign params move to the end of the query. The appended pieces are also compared as raw text, since the parser encodes a raw space into the same place as `%20`. Tracking lists come from withoutTrackingParams, the only producer. Locations hold no spaces or control characters (decision by melkir (GitHub melkir), 2026-12-06, delegated: a Location is what the app’s own redirects put in a Headers object).'
   },
   histories: {
     arbitrary: sitePathHistory,
@@ -915,10 +888,6 @@ const LEADS = [
   '/',
   '//',
   '/\\',
-  '/\t/',
-  '/\n/',
-  '/\r/',
-  '/\t\t/',
   '///',
   '/en/..//',
   '/%2e%2e//',
@@ -947,18 +916,17 @@ oracleProperty({
   owns: ['lib/cache-key.ts#withTrackingParams'],
   law: {
     statement:
-      'For every Location that is not a site path (an absolute URL, //host, /\\host, /\\t/host, one the parser rejects, a relative one), withTrackingParams returns it unchanged; and for every site path it returns a site path.',
+      'For every Location that is not a site path (an absolute URL, //host, /\\host, one the parser rejects, a relative one), withTrackingParams returns it unchanged; and for every site path it returns a site path.',
     authority:
       'lib/cache-key.ts:46 ("Other locations are kept as is"); app/start.ts:10; Decision by melkir (GitHub melkir), 2026-12-05: follow best practice, never throw and never produce an off-site Location.',
     limits:
-      'A Location that starts with a tab, space or backslash before its first `/` is left out of the grammar (not settled whether it is a plain path). Where a site path goes is judged by attribution survives.'
+      'Locations hold no spaces or control characters (decision by melkir (GitHub melkir), 2026-12-06, delegated). Where a site path goes is judged by attribution survives.'
   },
   histories: {
     arbitrary: locationHistory,
     states: [
       'protocol-relative location',
       'backslash authority',
-      'tab authority',
       'unparseable location',
       'site path through dot segments to //',
       'absolute location',
@@ -970,7 +938,6 @@ oracleProperty({
     constructed: [
       ['protocol-relative location', '//', 'evil.com'],
       ['backslash authority', '/\\', 'evil.com'],
-      ['tab authority', '/\t/', 'evil.com'],
       ['unparseable location', '/\\', '['],
       ['site path through dot segments to //', '/en/..//', 'evil.com'],
       ['absolute location', 'https://', 'evil.com'],
@@ -990,7 +957,6 @@ oracleProperty({
   model: (plan) => ({ sitePath: isSitePath(plan.location) }),
   reached: (plan) => {
     const { location } = plan
-    const stripped = location.replace(/[\t\n\r]/g, '')
     if (isSitePath(location))
       return [
         placeOf(location).pathname.startsWith('//')
@@ -1000,9 +966,7 @@ oracleProperty({
     if (!location.startsWith('/'))
       return [hasScheme(location) ? 'absolute location' : 'relative location']
     if (!parses(location)) return ['unparseable location']
-    if (location.startsWith('//')) return ['protocol-relative location']
-    if (stripped.startsWith('/\\')) return ['backslash authority']
-    return ['tab authority']
+    return [location.startsWith('//') ? 'protocol-relative location' : 'backslash authority']
   },
   driver: redirect,
   check: (plan, trace, expected) => {

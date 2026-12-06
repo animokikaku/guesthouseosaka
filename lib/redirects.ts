@@ -6,61 +6,64 @@ import { match } from '@formatjs/intl-localematcher'
 import Negotiator from 'negotiator'
 import type { Locale } from 'use-intl'
 
-const HOUSES = HouseIdentifierValues.join('|')
-
-type Groups = Record<string, string | undefined>
-
 /**
  * Old locale prefixes, which still carry links and search ranking. They match
  * in any case (`/JP/faq` → `/ja/faq`) and keep the rest of the path.
  */
-const OLD_PREFIXES: Record<string, Locale> = {
+const OLD_PREFIXES = new Map<string, Locale>([
   // Locale corrections
-  jp: 'ja',
+  ['jp', 'ja'],
   // Chinese locale aliases → region-based locales
-  zh: 'zh-CN',
-  'zh-hans': 'zh-CN',
-  'zh-sg': 'zh-CN',
-  'zh-hant': 'zh-TW',
-  'zh-hk': 'zh-TW',
-  'zh-mo': 'zh-TW',
+  ['zh', 'zh-CN'],
+  ['zh-hans', 'zh-CN'],
+  ['zh-sg', 'zh-CN'],
+  ['zh-hant', 'zh-TW'],
+  ['zh-hk', 'zh-TW'],
+  ['zh-mo', 'zh-TW'],
   // Unsupported locales → default
-  ko: 'en',
-  kr: 'en'
-}
+  ['ko', 'en'],
+  ['kr', 'en']
+])
 
 /**
- * Renamed and removed pages, which still carry links and search ranking. Each
- * pattern matches the whole path after the locale, and its replacement is
- * built from the named groups it captured.
+ * Renamed and removed pages, which still carry links and search ranking: the
+ * whole path after the locale, and where it lives now (`''` is the home page).
  */
-const PAGE_REDIRECTS: Array<[pattern: URLPattern, replacement: (groups: Groups) => string]> = (
-  [
-    // Renamed pages
-    ['/(orange-house|oranged)', () => '/orange'],
-    [`/:house(${HOUSES})/access`, ({ house }) => `/${house}`],
+const MOVED_PAGES = new Map([
+  // Renamed pages
+  ['/orange-house', '/orange'],
+  ['/oranged', '/orange'],
+  // Removed pages. The old WordPress blog (column, seo-blog, category, date
+  // archives, wp-content) is blocked by a Cloudflare WAF rule instead, so
+  // crawlers see it gone rather than redirected.
+  ['/location', ''],
+  ['/review', ''],
+  ['/feed', ''],
+  ['/rss', ''],
+  ['/blog', ''],
+  ['/news', ''],
+  ['/about', ''],
+  ['/gallery', ''],
+  ['/rooms', ''],
+  ['/price', ''],
+  ['/prices', ''],
+  ['/access', ''],
+  ['/privacy', ''],
+  ['/terms', ''],
+  ['/link', ''],
+  ['/reservation', '/contact'],
+  ['/booking', '/contact'],
+  ['/contact-us', '/contact']
+])
+// Each house's access page is now part of its own page.
+for (const house of HouseIdentifierValues) MOVED_PAGES.set(`/${house}/access`, `/${house}`)
 
-    // Removed houses, with everything below them
-    ['/(banana|melon){/*}?', () => ''],
-
-    // Removed pages. The old WordPress blog (column, seo-blog, category, date
-    // archives, wp-content) is blocked by a Cloudflare WAF rule instead, so
-    // crawlers see it gone rather than redirected.
-    [
-      '/(location|review|feed|rss|blog|news|about|gallery|rooms|price|prices|access|privacy|terms|link)',
-      () => ''
-    ],
-    ['/(reservation|booking|contact-us)', () => '/contact']
-  ] satisfies Array<[pathname: string, replacement: (groups: Groups) => string]>
-).map(([pathname, replacement]) => [new URLPattern({ pathname }), replacement])
+/** Removed houses, with everything below them. */
+const REMOVED_HOUSES = /^\/(?:banana|melon)(?:\/|$)/
 
 /** Where a page (the path after the locale, `''` for the home page) now lives. */
 function currentPage(page: string): string {
-  for (const [pattern, replacement] of PAGE_REDIRECTS) {
-    const result = page && pattern.exec({ pathname: page })
-    if (result) return replacement(result.pathname.groups)
-  }
-  return page
+  return REMOVED_HOUSES.test(page) ? '' : (MOVED_PAGES.get(page) ?? page)
 }
 
 /**
@@ -90,34 +93,34 @@ export function negotiateLocale(
 }
 
 /**
- * `/studio` and its deep links, which `resolveStudioRedirect` sends to the
- * hosted Studio, extra leading slashes included: TanStack Start sends
- * `//studio` to `/studio` itself, so collapsing them elsewhere must not make a
- * second hop.
+ * A pathname as the router wants it: repeated slashes collapsed (it would
+ * redirect them itself, a second hop) and no trailing slash.
  */
-function isStudioPath(pathname: string) {
-  return /^\/+studio(?:\/|$)/.test(pathname)
+function canonicalPath(pathname: string) {
+  return pathname.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
 }
 
 /**
  * Paths the locale prefix never applies to: endpoints (`/api/…`, server
  * functions under `/_serverFn/…`, Vite's `/@…` in dev) and files.
  */
-function isUnlocalized(pathname: string) {
-  return (
-    /^\/(?:api(?:\/|$)|_|@)/.test(pathname) ||
-    pathname.slice(pathname.lastIndexOf('/') + 1).includes('.')
-  )
+function isUnlocalized(path: string) {
+  return /^\/(?:api(?:\/|$)|_|@)/.test(path) || path.slice(path.lastIndexOf('/') + 1).includes('.')
 }
 
-/** What routing needs from a request to decide whether it redirects. */
+/** What routing needs from a request and the build to decide whether it redirects. */
 export interface RoutingRequest {
+  /** The path as `URL.pathname` gives it: starting with `/`, percent-encoded, without `\`. */
   pathname: string
   /** The query as `URL.search` gives it: empty, or starting with `?`. */
   search: string
+  /** The origin that served the request. */
+  origin: string
   acceptLanguage: string | null
   /** The remembered language (the `NEXT_LOCALE` cookie). */
   cookieLocale: string | undefined
+  /** The dataset this build reads. */
+  dataset: keyof typeof SANITY_STUDIO_HOSTS
 }
 
 /**
@@ -133,31 +136,20 @@ export interface RoutingRedirect {
 
 /**
  * Where a request must go before routing, in one hop: trailing slashes go,
- * repeated slashes collapse (the router would redirect them again), an old or
- * wrong-case locale prefix becomes its lowercase locale, a renamed or removed
- * page becomes its current one, and an unprefixed path goes to the visitor's
- * language. `undefined` lets the request through, and leaves `/studio` paths,
- * trailing slashes included, to `resolveStudioRedirect`.
+ * repeated slashes collapse, an old or wrong-case locale prefix becomes its
+ * lowercase locale, a renamed or removed page becomes its current one, an
+ * unprefixed path goes to the visitor's language, and `/studio` goes to the
+ * hosted Studio. `undefined` lets the request through.
  */
 export function resolveRedirect(request: RoutingRequest): RoutingRedirect | undefined {
   const { pathname, search } = request
-  if (isStudioPath(pathname)) return undefined
-  const path = pathname.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
-  const [, prefix = '', ...segments] = path.split('/')
-  const lowercase = prefix.toLowerCase()
-  const locale =
-    prefixToLocale(lowercase) ??
-    (Object.hasOwn(OLD_PREFIXES, lowercase) ? OLD_PREFIXES[lowercase] : undefined)
+  const path = canonicalPath(pathname)
+  if (path === '/studio' || path.startsWith('/studio/')) return studioRedirect(path, request)
 
-  let destination: string
-  if (locale) {
-    destination = `/${localeToPrefix(locale)}${currentPage(segments.map((segment) => `/${segment}`).join(''))}`
-  } else if (isUnlocalized(path)) {
-    // Only the slashes change, unless the result reads as `/\host`, or as
-    // `//host` once a browser drops tabs and newlines: it would leave the site.
-    if (/^\/[\t\n\r]*[/\\]/.test(path)) return undefined
-    destination = path
-  } else {
+  const [, prefix = ''] = path.split('/', 2)
+  const lowercase = prefix.toLowerCase()
+  const locale = prefixToLocale(lowercase) ?? OLD_PREFIXES.get(lowercase)
+  if (!locale && !isUnlocalized(path)) {
     const visitorLocale = negotiateLocale(request.acceptLanguage, request.cookieLocale)
     return {
       location: `/${localeToPrefix(visitorLocale)}${currentPage(path === '/' ? '' : path)}${search}`,
@@ -165,36 +157,26 @@ export function resolveRedirect(request: RoutingRequest): RoutingRedirect | unde
       headers: NEGOTIATED_REDIRECT_HEADERS
     }
   }
+  // An endpoint or a file keeps its path; under a locale, the page is looked up.
+  const destination = locale
+    ? `/${localeToPrefix(locale)}${currentPage(path.slice(prefix.length + 1))}`
+    : path
   return destination === pathname
     ? undefined
     : { location: destination + search, status: 308, headers: {} }
 }
 
-/** What the Studio redirect needs from a request and the build. */
-export interface StudioRequest {
-  pathname: string
-  /** The query as `URL.search` gives it: empty, or starting with `?`. */
-  search: string
-  /** The origin that served the request. */
-  origin: string
-  /** The dataset this build reads. */
-  dataset: keyof typeof SANITY_STUDIO_HOSTS
-}
-
 /**
  * Sends `/studio` to the hosted Studio editing this build's dataset. The
  * Studio is served from its host's root, so the embedded Studio's deep links
- * (`/studio/structure/faq`) carry over without the prefix. Extra leading and
- * trailing slashes go in the same hop. Robots are kept out (see
- * `lib/robots.ts`). `undefined` for any other path.
+ * (`/studio/structure/faq`) carry over without the prefix. Robots are kept out
+ * (see `lib/robots.ts`).
  */
-export function resolveStudioRedirect(request: StudioRequest): RoutingRedirect | undefined {
-  const { pathname, search, origin, dataset } = request
-  const path = pathname.replace(/^\/+/, '/').replace(/\/+$/, '')
-  if (!isStudioPath(path)) return undefined
+function studioRedirect(path: string, request: RoutingRequest): RoutingRedirect {
+  const { search, origin, dataset } = request
   const studio = new URL(`https://${SANITY_STUDIO_HOSTS[dataset]}.sanity.studio`)
-  // Set rather than resolved against the host, so `/studio//evil.com` stays on it.
-  studio.pathname = path.replace(/^\/studio/, '')
+  // Set rather than resolved against the host, so no deep link is read as another host.
+  studio.pathname = path.slice('/studio'.length)
   studio.search = search
   // The development Studio opens on the build that sent the editor there, a
   // Worker Preview or the dev server, rather than its default preview.

@@ -5,8 +5,10 @@ import { negotiateLocale, resolveRedirect } from '../redirects'
 const request = (pathname: string) => ({
   pathname,
   search: '',
+  origin: 'https://guesthouseosaka.test',
   acceptLanguage: null,
-  cookieLocale: undefined
+  cookieLocale: undefined,
+  dataset: 'production' as const
 })
 
 describe('resolveRedirect', () => {

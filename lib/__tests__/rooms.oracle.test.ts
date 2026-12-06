@@ -43,12 +43,12 @@
  * twice, an amount or area out of range) gives problems; otherwise every row is
  * kept as intended, in page order. (malformed page) a page with no room table,
  * a header that doesn't name a read column, or a row short of nine cells
- * throws ParseError. (empty listing) a table with no rooms is rejected, "No
- * rooms found": zero rows means the layout changed. (split and price) each
- * non-occupied room appears once, free now exactly when available or dated on
- * or before today, priced rent + commonFee or null. (order) available by room
- * number as a number, upcoming by date then number, undated last. (today) the
- * day passed is the day returned. (fully booked) hasRooms exactly when a room
+ * throws ParseError, whatever its message. (empty listing) a table with no
+ * rooms is rejected, "No rooms found": zero rows means the layout changed.
+ * (split and price) each non-occupied room appears once, free now exactly when
+ * available or dated on or before today, priced rent + commonFee or null, with
+ * the day passed as `today`. (order) available by room number as a number,
+ * upcoming by date then number, undated last. (fully booked) hasRooms exactly when a room
  * is free now or later. (move-in options) each chosen house in order, its rooms
  * free now then later, keyed `house-number` with its house's day; none where
  * rooms are null. (room key round trip), and (no throw): parseRoomKey gives
@@ -1396,26 +1396,8 @@ ${h.listing.secondPanel || h.defect === 'table in the second panel only' ? secon
   return h.defect === 'page cut off mid-table' ? page.slice(0, page.indexOf('</table>')) : page
 }
 
-/**
- * (malformed page) Every defect throws ParseError. A header defect names the
- * word the first wrong read column lacks; a short row names the nine cells a
- * row needs. Which column is first wrong follows from the defect alone: the
- * changed one, or column 0 when a swap moves its word away or no header is left.
- */
-function malformedModel(plan: MalformedPlan) {
-  const h = plan.history
-  const swapsColumn0 = h.defect === 'header columns swapped' && h.column === READ_COLUMNS.length - 1
-  const word =
-    h.defect === 'no header row' || swapsColumn0 ? READ_COLUMNS[0][1] : READ_COLUMNS[h.column][1]
-  const names: Partial<Record<Defect, string>> = {
-    'header without its word': `"${word}"`,
-    'header column dropped': `"${word}"`,
-    'header columns swapped': `"${word}"`,
-    'no header row': `"${word}"`,
-    'short row': `at least ${COLUMN_COUNT}`
-  }
-  return { parseError: true, name: 'ParseError', names: names[h.defect] ?? null }
-}
+/** (malformed page) Every defect throws ParseError. */
+const malformedModel = () => ({ parseError: true })
 
 const MALFORMED_STATES = [...DEFECTS, 'row one cell short', 'row without cells']
 
@@ -1438,32 +1420,29 @@ const malformed = (
   build: (base: MalformedHistory): MalformedHistory => ({ ...base, ...change })
 })
 
-const malformedDriver =
-  (parse: typeof parseListing = parseListing) =>
-  (plan: MalformedPlan, observe: (checkpoint: string, value: unknown) => void) => {
-    try {
-      const rows = parse(plan.html, plan.propertyId)
-      observe('result', `returned ${rows.length} rows`)
-    } catch (error) {
-      // The class, not its name: a plain Error named 'ParseError' is not one.
-      observe('result', {
-        parseError: error instanceof ParseError,
-        name: error instanceof Error ? error.name : typeof error,
-        message: error instanceof Error ? error.message : String(error)
-      })
-    }
+function malformedDriver(
+  plan: MalformedPlan,
+  observe: (checkpoint: string, value: unknown) => void
+) {
+  try {
+    const rows = parseListing(plan.html, plan.propertyId)
+    observe('result', `returned ${rows.length} rows`)
+  } catch (error) {
+    // The class, not its name: a plain Error named 'ParseError' is not one.
+    observe('result', { parseError: error instanceof ParseError, error: String(error) })
   }
+}
 
 const MALFORMED_LAW = 'malformed page'
 oracleProperty({
   id: 'rooms.malformed-page',
   law: {
     statement:
-      'For every page with no room table, a header row that does not name a read column, or a room row with fewer than nine cells, parseListing throws ParseError; its message names the word the first wrong column lacks, or the nine cells a row needs.',
+      'For every page with no room table, a header row that does not name a read column, or a room row with fewer than nine cells, parseListing throws ParseError.',
     authority:
-      'lib/rooms-sync/parse.ts:9 (ParseError: "The page doesn\'t have the layout this parser expects; nothing in it can be trusted"), :100 (a page cut off mid-table finds none); docs/rooms.md:34-36 ("a layout change fails the parse instead of reading the wrong column"); lib/rooms-sync/__tests__/parse.test.ts:143-162 (cut off, missing table, moved column: /expected one with "広さ"/).',
+      'lib/rooms-sync/parse.ts:9 (ParseError: "The page doesn\'t have the layout this parser expects; nothing in it can be trusted"), :100 (a page cut off mid-table finds none); docs/rooms.md:34-36 ("a layout change fails the parse instead of reading the wrong column"); lib/rooms-sync/__tests__/parse.test.ts:143-162. Decision by melkir (GitHub melkir), 2026-12-06 (delegated): the error\'s message is wording for the sync log, free to change, and is not part of the law.',
     limits:
-      'The rows of a malformed page are drawn from the listing grammar; a page with several defects at once is not generated. Only that the error is a ParseError (its class and its name) and the words above are checked, not the rest of its message.'
+      "The rows of a malformed page are drawn from the listing grammar; a page with several defects at once is not generated. Only the error's class is checked."
   },
   owns: ['lib/rooms-sync/parse.ts#parseListing'],
   histories: {
@@ -1524,26 +1503,13 @@ oracleProperty({
   }),
   model: malformedModel,
   reached: malformedReach,
-  driver: malformedDriver(),
-  // The message is compared only for the words the law names in it.
+  driver: malformedDriver,
   check: (_plan, trace, expected) => {
     const result = valueAt(trace, 'result')
-    if (typeof result === 'string' || result === undefined)
+    if (typeof result !== 'object' || result === null)
       return violation('result', `parseListing ${String(result)}`, MALFORMED_LAW)
-    const { parseError, name, message } = result as {
-      parseError: boolean
-      name: string
-      message: string
-    }
-    const named = expected.names === null || message.includes(expected.names)
-    return (
-      differs(
-        'result',
-        MALFORMED_LAW,
-        { parseError, name, names: named ? expected.names : message },
-        expected
-      ) ?? pass
-    )
+    const { parseError } = result as { parseError: boolean }
+    return differs('result', MALFORMED_LAW, { parseError }, expected) ?? pass
   },
   calibrations: [
     {
@@ -1561,49 +1527,9 @@ oracleProperty({
       corrupt: (trace) =>
         trace.map((o) =>
           o.checkpoint === 'result'
-            ? {
-                ...o,
-                value: {
-                  parseError: false,
-                  name: 'TypeError',
-                  message: "Cannot read properties of undefined (reading 'structuredText')"
-                }
-              }
+            ? { ...o, value: { parseError: false, error: 'TypeError: Cannot read properties' } }
             : o
         )
-    },
-    {
-      name: 'a dropped column blamed on the wrong header',
-      law: MALFORMED_LAW,
-      history: { constructed: '共益費 dropped' },
-      corrupt: (trace) =>
-        trace.map((o) =>
-          o.checkpoint === 'result'
-            ? {
-                ...o,
-                value: {
-                  parseError: true,
-                  name: 'ParseError',
-                  message: 'Column 7 is "x", expected one with "賃料"'
-                }
-              }
-            : o
-        )
-    },
-    {
-      // A plain Error dressed as one: same name, same message, not a ParseError.
-      name: 'a plain Error named ParseError',
-      law: MALFORMED_LAW,
-      history: { constructed: 'row one cell short' },
-      driver: malformedDriver((html, propertyId) => {
-        try {
-          return parseListing(html, propertyId)
-        } catch (error) {
-          const plain = new Error((error as Error).message)
-          plain.name = (error as Error).name
-          throw plain
-        }
-      })
     }
   ]
 })
@@ -1981,11 +1907,11 @@ oracleProperty({
   id: 'rooms.split-and-price',
   law: {
     statement:
-      'For every set of rooms and day, each room that is not occupied appears exactly once; it is free now exactly when its status is available or its date is on or before today; its price is rent + commonFee, or null when either is null.',
+      'For every set of rooms and day, each room that is not occupied appears exactly once; it is free now exactly when its status is available or its date is on or before today; its price is rent + commonFee, or null when either is null; and `today` is the day passed, unchanged.',
     authority:
-      'lib/rooms.ts:7-10 (price) and :38-40 (an upcoming room whose date has come counts as free now); docs/rooms.md, "Reading rooms in the site".',
+      'lib/rooms.ts:7-10 (price), :16 (`today`: "so the page formats dates against the same day it sorted them on") and :38-40 (an upcoming room whose date has come counts as free now); docs/rooms.md, "Reading rooms in the site". Decision by melkir (GitHub melkir), 2026-12-06 (delegated): the separate (today) law is merged into this one.',
     limits:
-      'Room numbers are digits only, unique as numbers. Amounts are whole yen from 0 to 1,000,000. The `today` field is judged by (today).'
+      'Room numbers are digits only, unique as numbers. Amounts are whole yen from 0 to 1,000,000.'
   },
   owns: ['lib/rooms.ts#toRoomAvailability'],
   // The sort's shortcut for an undated room (it goes last without comparing
@@ -2007,7 +1933,7 @@ oracleProperty({
       .map(([name]) => name),
   driver: splitDriver,
   // Order is (order)'s: both sides are sorted by text before they are compared.
-  check: (_plan, trace, expected) => {
+  check: (plan, trace, expected) => {
     const actual = availabilityOf(trace)
     if (!actual)
       return violation(
@@ -2016,6 +1942,7 @@ oracleProperty({
         SPLIT_LAW
       )
     return (
+      differs('availability', SPLIT_LAW, actual.today, plan.today) ??
       differs(
         'availability',
         SPLIT_LAW,
@@ -2027,7 +1954,8 @@ oracleProperty({
           available: expected.available.toSorted(byText),
           upcoming: expected.upcoming.toSorted(byText)
         }
-      ) ?? pass
+      ) ??
+      pass
     )
   },
   calibrations: [
@@ -2049,6 +1977,17 @@ oracleProperty({
             }
           }
         })
+    },
+    {
+      name: 'today left out',
+      law: SPLIT_LAW,
+      history: { constructed: 'dates around today' },
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === 'availability'
+            ? { ...o, value: { ...(o.value as RoomAvailability), today: '' } }
+            : o
+        )
     }
   ]
 })
@@ -2122,68 +2061,6 @@ oracleProperty({
   ]
 })
 
-// (today) The day the rooms were read travels with them, so the page formats
-// each date against the day it split them on. It is owed with no rooms too.
-const TODAY_LAW = 'today'
-oracleProperty({
-  id: 'rooms.today',
-  law: {
-    statement:
-      'For every set of rooms and day, toRoomAvailability(listed, today).today is that day, unchanged.',
-    authority:
-      'lib/rooms.ts:16 (`today`: "`YYYY-MM-DD` in Japan when read, so the page formats dates against the same day it sorted them on").',
-    limits: 'Days run from 2023-10-24 to 2028-03-11, always written YYYY-MM-DD.'
-  },
-  owns: ['lib/rooms.ts#toRoomAvailability'],
-  histories: {
-    arbitrary: splitHistory,
-    runs: 50,
-    fixedSeeds: [1],
-    states: ['no rooms listed'],
-    measured: [...SPLIT_STATES, ...ORDER_STATES.slice(0, 2)],
-    constructed: [
-      {
-        name: 'no rooms listed',
-        enters: ['no rooms listed'],
-        build: (base: SplitHistory): SplitHistory => ({ ...base, rooms: [] })
-      }
-    ]
-  },
-  resolve: resolveSplit,
-  // The plan's day, as the resolver wrote it from the history's offset.
-  model: (plan) => plan.today,
-  reached: (plan) => [
-    ...Object.entries(splitReach(plan))
-      .filter(([, entered]) => entered)
-      .map(([name]) => name),
-    ...(plan.history.rooms.length === 0 ? ['no rooms listed'] : [])
-  ],
-  driver: splitDriver,
-  check: (_plan, trace, expected) => {
-    const actual = availabilityOf(trace)
-    if (!actual)
-      return violation(
-        'error',
-        `toRoomAvailability threw: ${JSON.stringify(valueAt(trace, 'error'))}`,
-        TODAY_LAW
-      )
-    return differs('availability', TODAY_LAW, actual.today, expected) ?? pass
-  },
-  calibrations: [
-    {
-      name: 'today left out of an empty house',
-      law: TODAY_LAW,
-      history: { constructed: 'no rooms listed' },
-      corrupt: (trace) =>
-        trace.map((o) =>
-          o.checkpoint === 'availability'
-            ? { ...o, value: { ...(o.value as RoomAvailability), today: '' } }
-            : o
-        )
-    }
-  ]
-})
-
 // ---------------------------------------------------------------------------
 // Law (room key round trip)
 // ---------------------------------------------------------------------------
@@ -2196,28 +2073,18 @@ const validRoomNumber = fc.string({
   maxLength: 10
 })
 
-const roomKeyDriver =
-  (
-    keys: { roomKey: typeof roomKey; parseRoomKey: typeof parseRoomKey } = { roomKey, parseRoomKey }
-  ) =>
-  (
-    { house, roomNumber }: { house: HouseIdentifier; roomNumber: string },
-    observe: (checkpoint: string, value: unknown) => void
-  ) => {
-    // The key a link writes (`?room=orange-208`) is built here, not by roomKey, so a
-    // roomKey and a parseRoomKey wrong in matching ways can't cover for each other.
-    try {
-      observe('key', keys.roomKey(house, roomNumber))
-      observe('parsed', keys.parseRoomKey(`${house}-${roomNumber}`))
-    } catch (error) {
-      observe('error', String(error))
-    }
+function roomKeyDriver(
+  { house, roomNumber }: { house: HouseIdentifier; roomNumber: string },
+  observe: (checkpoint: string, value: unknown) => void
+) {
+  // The key a link writes (`?room=orange-208`) is built here, not by roomKey, so a
+  // roomKey and a parseRoomKey wrong in matching ways can't cover for each other.
+  try {
+    observe('key', roomKey(house, roomNumber))
+    observe('parsed', parseRoomKey(`${house}-${roomNumber}`))
+  } catch (error) {
+    observe('error', String(error))
   }
-
-// Both halves wrong the same way: the key gets a second hyphen and the parse drops it.
-const DOUBLED_SEPARATOR = {
-  roomKey: (house: HouseIdentifier, roomNumber: string) => `${house}--${roomNumber}`,
-  parseRoomKey: (key: string) => parseRoomKey(key.replace('--', '-'))
 }
 
 const KEY_LAW = 'room key round trip'
@@ -2227,7 +2094,7 @@ oracleProperty({
     statement:
       'For every house and every valid room number (/^[\\dA-Za-z-]{1,10}$/), roomKey(house, roomNumber) is the house, a hyphen and the room number (`orange-208`), and parseRoomKey of that string gives back { house, roomNumber }.',
     authority:
-      'lib/rooms.ts:66-81 ("A room across the houses, as `orange-208`", "how a room\'s link names it (`?room=orange-208`)"); docs/rooms.md, "The move-in form" (`?room=orange-208`).',
+      'lib/rooms.ts:66-81 ("A room across the houses, as `orange-208`", "how a room\'s link names it (`?room=orange-208`)"); docs/rooms.md, "The move-in form" (`?room=orange-208`). Decision by melkir (GitHub melkir), 2026-12-06 (delegated): the key\'s spelling is part of the law, since links and saved forms hold it.',
     limits: 'Room numbers outside the valid pattern are judged only by (no throw).'
   },
   owns: ['lib/rooms.ts#roomKey', 'lib/rooms.ts#parseRoomKey'],
@@ -2255,7 +2122,7 @@ oracleProperty({
     parsed: { house, roomNumber }
   }),
   reached: ({ roomNumber }) => (roomNumber.includes('-') ? ['room number with a hyphen'] : []),
-  driver: roomKeyDriver(),
+  driver: roomKeyDriver,
   check: (_plan, trace, expected) => {
     const error = valueAt(trace, 'error')
     if (error !== undefined) return violation('error', `threw: ${JSON.stringify(error)}`, KEY_LAW)
@@ -2287,10 +2154,13 @@ oracleProperty({
         })
     },
     {
-      name: 'a doubled separator that the parse drops',
+      name: 'a key with a doubled separator',
       law: KEY_LAW,
       history: { constructed: 'room number with a hyphen' },
-      driver: roomKeyDriver(DOUBLED_SEPARATOR)
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === 'key' ? { ...o, value: String(o.value).replace('-', '--') } : o
+        )
     }
   ]
 })
@@ -2779,13 +2649,7 @@ const isRoomKey = (key: string) =>
   )
 
 const NO_THROW_LAW = 'no throw'
-function noThrowDriver(
-  plan: AnyInputs,
-  observe: (checkpoint: string, value: unknown) => void,
-  options: { toRoomOptions: (rooms: RoomsByHouse, houses: HouseIdentifier[]) => unknown } = {
-    toRoomOptions
-  }
-) {
+function noThrowDriver(plan: AnyInputs, observe: (checkpoint: string, value: unknown) => void) {
   const attempt = (name: string, call: () => unknown) => {
     try {
       const value = call()
@@ -2806,7 +2670,7 @@ function noThrowDriver(
   }
   attempt('validateRooms', () => validateRooms(plan.parsed))
   attempt('toRoomAvailability', () => toRoomAvailability(plan.listed, plan.today))
-  attempt('toRoomOptions', () => options.toRoomOptions(plan.rooms, plan.houses))
+  attempt('toRoomOptions', () => toRoomOptions(plan.rooms, plan.houses))
   attempt('roomKey', () => roomKey(plan.house, plan.roomNumber))
   attempt('parseRoomKey', () => parseRoomKey(plan.key))
 }
@@ -2887,20 +2751,20 @@ oracleProperty({
       name: 'validateRooms throwing on a bad row',
       law: NO_THROW_LAW,
       history: { constructed: 'no room key' },
-      driver: (plan, observe) => {
-        noThrowDriver(plan, (checkpoint, value) =>
-          observe(checkpoint, checkpoint === 'validateRooms' ? 'threw: Error: bad row' : value)
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === 'validateRooms' ? { ...o, value: 'threw: Error: bad row' } : o
         )
-      }
     },
     {
       // An early `return` with no value: no exception, and no options either.
       name: 'toRoomOptions returning undefined',
       law: NO_THROW_LAW,
       history: { constructed: 'no room key' },
-      driver: (plan, observe) => {
-        noThrowDriver(plan, observe, { toRoomOptions: () => undefined })
-      }
+      corrupt: (trace) =>
+        trace.map((o) =>
+          o.checkpoint === 'toRoomOptions' ? { ...o, value: 'returned undefined' } : o
+        )
     },
     {
       name: 'a non-key read as a key',

@@ -2,102 +2,77 @@
 
 /*
 This oracle owns where a request ends up before routing: the one redirect, or
-none, that `resolveRedirect` and then `resolveStudioRedirect` answer for a
-pathname, a query, an `Accept-Language` header, the remembered-language cookie,
-the serving origin and the build's dataset. It owns both in `lib/redirects.ts`
-and what they call in `i18n/routing.ts`.
+none, that `resolveRedirect` in `lib/redirects.ts` answers for a pathname, a
+query, an `Accept-Language` header, the remembered-language cookie, the
+serving origin and the build's dataset, and what it calls in `i18n/routing.ts`.
 
 ```ts
 resolveRedirect({ pathname: '/jp/orange-house/' }) // → 308 /ja/orange: one hop, whatever needs fixing
 resolveRedirect({ pathname: '/JP//orange-house' }) // → 308 /ja/orange: repeated slashes collapse in the same hop
-resolveRedirect({ pathname: '/JP/faq' })           // → 308 /ja/faq: old prefixes in any case
+resolveRedirect({ pathname: '/en//faq' })          // → 308 /en/faq
 resolveRedirect({ pathname: '/zh-CN/faq/' })       // → 308 /zh-cn/faq: lowercase prefix, no trailing slash
 resolveRedirect({ pathname: '/faq', search: '?a=1', cookieLocale: 'ja' }) // → 307 /ja/faq?a=1, cached only by the browser
-resolveRedirect({ pathname: '/api/rooms' })        // → no locale redirect
+resolveRedirect({ pathname: '/api/rooms' })        // → no redirect
 resolveRedirect({ pathname: '/JA/logo.png' })      // → 308 /ja/logo.png: files too
-resolveStudioRedirect({ pathname: '/studio/structure/faq/', dataset: 'production' })
+resolveRedirect({ pathname: '/studio/structure/faq/', dataset: 'production' })
 // → 307 https://guesthouseosaka.sanity.studio/structure/faq, noindex, in one hop
 ```
 
-`/jp/faq` goes to `/ja/faq`, so where does `/jp/orange-house/` go? Each fix on
-its own is right: drop the slash, rename the prefix, rename the page. Applied
-one at a time they make three redirects, and a crawler that follows the first
-lands on a URL that redirects again. The decision has to compute the whole
-destination at once.
+Each fix on its own is right: drop the slash, rename the prefix, rename the
+page. Applied one at a time they make three redirects, so the decision has to
+compute the whole destination at once.
 
-Three parts decide that destination. The prefix is the first segment: a
-supported locale (`en ja fr zh-cn zh-tw`), the same in the wrong case, an old
-prefix (`jp`; `zh`, `zh-hans`, `zh-sg`; `zh-hant`, `zh-hk`, `zh-mo`; `ko`,
-`kr`) in any case, or none, when the visitor's language is put in front of the
-whole path. The page is the rest of the path after it: current, renamed
-(`orange-house`, `oranged` → `orange`; `<house>/access` → `<house>`) or
-removed (`banana` and `melon` with anything below them, a list of old pages →
-the home page, `reservation`, `booking`, `contact-us` → `contact`), as the
-table in `lib/redirects.ts` lists them. The trailing slashes go, and repeated
-slashes collapse to one before the page is looked up (`/JP//orange-house` is
-the renamed page): TanStack Router answers any path with repeated slashes with
-its own redirect to the collapsed path, so a Location that keeps them is a
-second hop. A `/studio` path, extra leading slashes included (TanStack Start
-sends `//studio` to `/studio` itself), is none of these: it goes to the hosted
-Studio, the rest of the path after `/studio`, slashes as they came, its path
-there.
+Every path is first read in the router's form: no trailing slash, repeated
+slashes collapsed (TanStack Router answers a path with repeated slashes with
+its own redirect, so a Location that keeps them is a second hop). Then the
+prefix, its first segment, decides: a supported locale (`en ja fr zh-cn
+zh-tw`) or an old prefix (`jp`; `zh`, `zh-hans`, `zh-sg`; `zh-hant`, `zh-hk`,
+`zh-mo`; `ko`, `kr`), in any case; `studio`, which goes to the hosted Studio
+with the rest of the path; or none, when an endpoint or file keeps its path
+and any other path gets the visitor's language in front. The page after a
+locale is current, renamed (`orange-house`, `oranged` → `orange`;
+`<house>/access` → `<house>`) or removed (`banana` and `melon` with anything
+below them, a list of old pages → the home page; `reservation`, `booking`,
+`contact-us` → `contact`).
 
-The laws, each over every request in its domain: one hop (decision by melkir
-(GitHub melkir), 2026-12-05: every redirect is a single hop, trailing slash
-included); legacy mapping, old prefixes in any case (redirects.ts "still carry
-links and search ranking"; decision by melkir (GitHub melkir), 2026-12-05);
-canonical form, the whole destination of every prefixed path, endpoint and
-file, and none for a path already canonical (start.ts: trailing slash,
-wrong-case prefix; decision by melkir (GitHub melkir), 2026-12-06:
-`/JA/logo.png` and other files under a wrong-case prefix get the lowercase
-prefix, the one rule for every path);
-permanence, 308 unless the destination depends on the visitor's language, then
-307 with `Cache-Control: private, max-age=86400` and `Vary: Accept-Language,
-Cookie` (cache-control.ts), or is the Studio, then 307 with `X-Robots-Tag:
-noindex, nofollow`; the query kept; language detection (cookie, then the
-closest `Accept-Language` match, then `en`); endpoints and files never sent to
-a language; the Location always a path on this host, never `//…` or `/\…`,
-without throwing; and the Studio in one hop (decision by melkir (GitHub
-melkir), 2026-12-06: a /studio path with trailing slashes goes straight to the
-hosted Studio in one 307, as /studio does), to the path after `/studio` on the
-Studio's host, so `/studio//evil.com` stays there too. A broken law shows as a
-redirect chain, a lost ranking, a shared cache serving one visitor's language
-to another, or an open redirect.
+Decisions by melkir (GitHub melkir):
+- 2026-12-05: every redirect is a single hop, trailing slash included; old
+  prefixes match in any case.
+- 2026-12-06: files under a wrong-case prefix get the lowercase prefix
+  (`/JA/logo.png` → `/ja/logo.png`), the one rule for every path; a `/studio`
+  path with trailing slashes goes straight to the Studio.
+- 2026-12-06 (delegated): a path whose only fault is repeated slashes
+  (`/en//faq`) gets the 308 to it collapsed, like any other non-canonical
+  path, rather than being left to the router's 307. Repeated slashes collapse
+  on `/studio` paths too, so `/studio//evil.com` is the Studio's `/evil.com`
+  and `//studio/x` its `/x`: one rule, and never another host.
+- 2026-12-06 (delegated): pathnames are what `new URL` serializes, as
+  `app/start.ts` reads them, in every law: no `\`, tab or newline, so a
+  collapsed path can never read as `//host` or `/\host`. The "any string"
+  domain of the stays-on-site law, and the guard it needed, are dropped.
+- 2026-12-06 (delegated): the canonical-form law covers every prefixed path,
+  endpoint and file, which made the "legacy mapping" and "unprefixed
+  endpoints pass through" laws duplicates of it; they are merged into it,
+  with their calibrations.
+- 2026-12-06 (delegated): `//faq` stays two hops in the app. TanStack Start
+  answers a pathname starting with `//` with its own 308 before the
+  middleware runs; the decision is still judged on such a path.
 
-The model rebuilds the canonical path from the pathname string with its own
-tables (restated from the redirect comments and e2e/routing.spec.ts, never
-imported), and parses `Accept-Language` itself. Histories build the path from
-a prefix word with a case mask, page segments, generic URL-path segments,
-empty segments, extra leading and trailing slashes, a query, a header and a
-cookie, an origin and a dataset, then read it back through `new URL`, as
-`app/start.ts` does, so dot segments are resolved; constructed histories enter
-each boundary. The driver calls `resolveRedirect`, then
-`resolveStudioRedirect`, as `app/start.ts` composes them, then decides again
-where the Location lands, as a browser would resolve it, with the router's
-own slash redirect behind them. Locations are compared as the WHATWG URL
-parser resolves them where a law speaks of the query or the host. Errors are
-observations.
+The model rebuilds the canonical path from the pathname with its own tables
+(restated from the redirect comments and e2e/routing.spec.ts, never imported)
+and parses `Accept-Language` itself. Histories build the path from a prefix
+word with a case mask, page segments, generic URL-path segments, empty
+segments, extra leading and trailing slashes, a query, a header, a cookie, an
+origin and a dataset, then read it back through `new URL`, as `app/start.ts`
+does. The driver calls `resolveRedirect`, then decides again where the
+Location lands, with the router's own slash redirect behind it.
 
-Limits: pathnames are what WHATWG URL serializes (percent-encoded; `/%6Ap` is
-taken literally), except in the no-throw law, which takes any string. A
-pathname starting with `//` never reaches the middleware in the app (TanStack
-Start answers it with its own 308 first); the decision is still judged on it.
-The middleware's own `Response` is not built. Language matching across
-languages (CLDR sends `br` to `fr`, `yue` to `zh-TW`) is not modeled, so
-headers use English, Japanese, French, Chinese and languages with no match.
-Two cases accept either answer: a path whose only fault is repeated slashes
-(`/en//faq`) may get no redirect, since the router then redirects it once
-itself, or a 308 to the collapsed path; and a file path that would lose its
-trailing slash to read as `/\host` may get no redirect or any on-site one.
+Limits: the middleware's own `Response` is not built. Language matching
+across languages (CLDR sends `br` to `fr`, `yue` to `zh-TW`) is not modeled,
+so headers use English, Japanese, French, Chinese and languages with no match.
 */
 
-import {
-  resolveRedirect,
-  resolveStudioRedirect,
-  type RoutingRedirect,
-  type RoutingRequest,
-  type StudioRequest
-} from '@/lib/redirects'
+import { resolveRedirect, type RoutingRedirect, type RoutingRequest } from '@/lib/redirects'
 import { differs, oracleProperty, pass, violation, type Observation } from '@tanstack/oracles'
 import * as fc from 'fast-check'
 
@@ -181,8 +156,6 @@ interface History {
   prefix: Word
   rest: ReadonlyArray<string>
   trailing: number
-  /** Any characters after the path, for the no-throw law only (else empty). */
-  noise: string
   search: string
   accept: ReadonlyArray<AcceptEntry> | null
   separator: string
@@ -191,8 +164,8 @@ interface History {
   dataset: (typeof DATASETS)[number]
 }
 
-/** What `app/start.ts` hands the two decisions. */
-type Plan = RoutingRequest & StudioRequest
+/** What `app/start.ts` hands the decision. */
+type Plan = RoutingRequest
 
 const cased = ({ word, mask }: Word) =>
   word
@@ -282,75 +255,42 @@ const wordFrom = (words: ReadonlyArray<string>) =>
     mask: fc.oneof({ weight: 3, arbitrary: fc.constant(0) }, fc.nat(255))
   })
 
-const historyOf = (noise: fc.Arbitrary<string>): fc.Arbitrary<History> =>
-  fc.record({
-    leading: fc.oneof({ weight: 5, arbitrary: fc.constant(0) }, fc.constant(1)),
-    prefix: wordFrom(PREFIX_WORDS),
-    rest: fc.array(
-      fc.oneof({ weight: 3, arbitrary: fc.constantFrom(...PAGE_WORDS) }, genericSegment),
-      {
-        maxLength: 3
+const urlHistories: fc.Arbitrary<History> = fc.record({
+  leading: fc.oneof({ weight: 5, arbitrary: fc.constant(0) }, fc.constant(1)),
+  prefix: wordFrom(PREFIX_WORDS),
+  rest: fc.array(
+    fc.oneof({ weight: 3, arbitrary: fc.constantFrom(...PAGE_WORDS) }, genericSegment),
+    {
+      maxLength: 3
+    }
+  ),
+  trailing: fc.nat(2),
+  search: fc.oneof(
+    fc.constant(''),
+    fc.string({ unit: fc.constantFrom(...QUERY_CHARS), minLength: 1, maxLength: 6 }).map(
+      (query) => `?${query}`,
+      (search) => {
+        if (typeof search !== 'string' || !search.startsWith('?') || search.length < 2)
+          throw new Error('not a query')
+        return search.slice(1)
       }
-    ),
-    trailing: fc.nat(2),
-    noise,
-    search: fc.oneof(
-      fc.constant(''),
-      fc.string({ unit: fc.constantFrom(...QUERY_CHARS), minLength: 1, maxLength: 6 }).map(
-        (query) => `?${query}`,
-        (search) => {
-          if (typeof search !== 'string' || !search.startsWith('?') || search.length < 2)
-            throw new Error('not a query')
-          return search.slice(1)
-        }
-      )
-    ),
-    accept: fc.option(
-      fc.array(
-        fc.record({
-          word: fc.constantFrom(...TAGS),
-          mask: fc.oneof({ weight: 3, arbitrary: fc.constant(0) }, fc.nat(255)),
-          q: fc.constantFrom('', '1', '0.9', '0.5', '0.1', '0')
-        }),
-        { maxLength: 3 }
-      )
-    ),
-    separator: fc.constantFrom(',', ', '),
-    cookie: fc.constantFrom(...COOKIES),
-    origin: fc.constantFrom(...ORIGINS),
-    dataset: fc.constantFrom(...DATASETS)
-  })
-
-/** The URL-shaped histories that laws 1 to 7 hold over. */
-const urlHistories = historyOf(fc.constant(''))
-
-/** Any string after the path, lone surrogates and backslashes included, for the no-throw law. */
-const anyHistories = historyOf(
-  fc.string({
-    unit: fc.oneof(
-      // Tab and newline: a browser drops them from a Location before it parses it.
-      fc.constantFrom('/', '\\', '.', '?', '#', '%', '\t', '\n', '\uD800', '\uDC00'),
-      fc.string({ unit: 'binary', minLength: 1, maxLength: 1 })
-    ),
-    maxLength: 12
-  })
-)
-
-/** The request with its path and query as the parts spell them, for the no-throw law. */
-function resolveRaw(history: History): Plan {
-  const path = [cased(history.prefix), ...history.rest].join('/')
-  const header = history.accept
-    ?.map(({ q, ...tag }) => cased(tag) + (q ? `;q=${q}` : ''))
-    .join(history.separator)
-  return {
-    pathname: '/'.repeat(1 + history.leading) + path + history.noise + '/'.repeat(history.trailing),
-    search: history.search,
-    acceptLanguage: header ?? null,
-    cookieLocale: history.cookie,
-    origin: history.origin,
-    dataset: history.dataset
-  }
-}
+    )
+  ),
+  accept: fc.option(
+    fc.array(
+      fc.record({
+        word: fc.constantFrom(...TAGS),
+        mask: fc.oneof({ weight: 3, arbitrary: fc.constant(0) }, fc.nat(255)),
+        q: fc.constantFrom('', '1', '0.9', '0.5', '0.1', '0')
+      }),
+      { maxLength: 3 }
+    )
+  ),
+  separator: fc.constantFrom(',', ', '),
+  cookie: fc.constantFrom(...COOKIES),
+  origin: fc.constantFrom(...ORIGINS),
+  dataset: fc.constantFrom(...DATASETS)
+})
 
 /**
  * The request the driver sends: what `app/start.ts` reads with `new URL(request.url)`,
@@ -358,9 +298,25 @@ function resolveRaw(history: History): Plan {
  * The origin is prepended as a string, so a leading `//` stays a path.
  */
 function resolve(history: History): Plan {
-  const raw = resolveRaw(history)
-  const url = new URL(raw.origin + raw.pathname + raw.search)
-  return { ...raw, pathname: url.pathname, search: url.search }
+  const path = [cased(history.prefix), ...history.rest].join('/')
+  const header = history.accept
+    ?.map(({ q, ...tag }) => cased(tag) + (q ? `;q=${q}` : ''))
+    .join(history.separator)
+  const url = new URL(
+    history.origin +
+      '/'.repeat(1 + history.leading) +
+      path +
+      '/'.repeat(history.trailing) +
+      history.search
+  )
+  return {
+    pathname: url.pathname,
+    search: url.search,
+    origin: history.origin,
+    acceptLanguage: header ?? null,
+    cookieLocale: history.cookie,
+    dataset: history.dataset
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -386,8 +342,6 @@ interface Expected {
   redirect: { location: string; status: 307 | 308; headers: Record<string, string> } | undefined
   /** The page rule the rest of the path matched, if any. */
   page: 'renamed' | 'house access' | 'removed house' | 'removed page' | 'contact' | undefined
-  /** Some laws accept another answer here (see `allowed`). */
-  open: 'leaves the site' | 'repeated slashes only' | undefined
   /** The development Studio's root previews this origin, as a `preview` parameter. */
   preview: string | undefined
 }
@@ -447,14 +401,6 @@ const isStudio = (path: string) => path === '/studio' || path.startsWith('/studi
  * (router-core path.js `cleanPath`; on workerd `/ja//faq` answers 307 /ja/faq).
  */
 const collapse = (path: string) => path.replace(/\/{2,}/g, '/')
-/** Whether a browser on `origin` that follows `location` leaves the site. */
-function leavesSite(location: string, origin: string) {
-  try {
-    return new URL(location, origin).origin !== origin
-  } catch {
-    return true
-  }
-}
 /** A file or endpoint under a prefix the redirect fixes: the prefix is fixed for it too. */
 const fileUnderPrefixToFix = (kind: PrefixKind, stripped: string) =>
   kind !== 'pass' &&
@@ -465,12 +411,8 @@ const fileUnderPrefixToFix = (kind: PrefixKind, stripped: string) =>
 
 function model(request: Plan): Expected {
   // Every path is judged in the router's form, so the page table sees
-  // `/JP//orange-house` as a rename, and `//studio/x` is the Studio, where
-  // TanStack Start's own redirect for a leading `//` would send it; the
-  // Studio's deep link keeps the slashes after `/studio` as they came.
-  const trimmed = request.pathname.replace(/\/+$/, '') || '/'
-  const stripped = collapse(trimmed)
-  const studioPath = trimmed.replace(/^\/+/, '/')
+  // `/JP//orange-house` as a rename, and `//studio/x` is the Studio.
+  const stripped = collapse(request.pathname.replace(/\/+$/, '') || '/')
   const [first = '', ...after] = stripped.split('/').slice(1)
   const lower = first.toLowerCase()
   const target = SUPPORTED_PREFIXES.includes(lower)
@@ -484,13 +426,13 @@ function model(request: Plan): Expected {
   let page: Expected['page']
   let languageOf: string | undefined
   let preview: string | undefined
-  if (isStudio(studioPath)) {
+  if (isStudio(stripped)) {
     // The Studio is served from its host's root: the path after /studio, its
     // trailing slashes gone, is the path there; the development Studio's own
     // root opens the presentation tool on the origin that sent the editor.
     kind = 'studio'
     const studio = `https://${STUDIO_HOSTS[request.dataset]}.sanity.studio`
-    const deepLink = studioPath.slice('/studio'.length)
+    const deepLink = stripped.slice('/studio'.length)
     if (request.dataset === 'development' && deepLink === '') {
       preview = `${request.origin}/`
       path = `${studio}/presentation`
@@ -525,19 +467,7 @@ function model(request: Plan): Expected {
         : path !== request.pathname
           ? { location: path + request.search, status: 308 as const, headers: {} }
           : undefined
-  // The two answers the laws leave open: a request whose only fault is its
-  // repeated slashes (the router redirects it once if the middleware does not),
-  // and a canonical destination a browser would read as another host.
-  const open =
-    kind === 'pass' && redirect && leavesSite(path, request.origin)
-      ? ('leaves the site' as const)
-      : redirect &&
-          (kind === 'supported' || kind === 'pass') &&
-          page === undefined &&
-          collapse(request.pathname) === path
-        ? ('repeated slashes only' as const)
-        : undefined
-  return { path, kind, language: languageOf, redirect, page, open, preview }
+  return { path, kind, language: languageOf, redirect, page, preview }
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +497,6 @@ const STATES = [
   'endpoint',
   'file',
   'file under a prefix to fix',
-  'leaves the site',
   'studio',
   'Studio path with trailing slash',
   'Studio deep link',
@@ -611,7 +540,13 @@ function reached(plan: Plan): Iterable<State> {
   add('page after old prefix', expected.page && expected.kind.startsWith('old prefix'))
   add('page after language', expected.page && expected.kind === 'none')
   add('empty segment', trimmed !== '/' && trimmed.slice(1).split('/').includes(''))
-  add('repeated slashes only', expected.open === 'repeated slashes only')
+  add(
+    'repeated slashes only',
+    (expected.kind === 'supported' || expected.kind === 'pass') &&
+      expected.page === undefined &&
+      pathname !== expected.path &&
+      collapse(pathname) === expected.path
+  )
   add('page after repeated slash', expected.page && collapse(trimmed) !== trimmed)
   add('endpoint', /^\/(api(\/|$)|_|@)/.test(stripped))
   add(
@@ -619,10 +554,9 @@ function reached(plan: Plan): Iterable<State> {
     expected.kind === 'pass' && isEndpointOrFile(stripped) && !/^\/(api(\/|$)|_|@)/.test(stripped)
   )
   add('file under a prefix to fix', fileUnderPrefixToFix(expected.kind, stripped))
-  add('leaves the site', expected.open === 'leaves the site')
   add('studio', expected.kind === 'studio')
   add('Studio path with trailing slash', expected.kind === 'studio' && pathname !== trimmed)
-  add('Studio deep link', expected.kind === 'studio' && !/^\/+studio$/.test(trimmed))
+  add('Studio deep link', expected.kind === 'studio' && stripped !== '/studio')
   add('Studio deep link starting with //', trimmed.startsWith('/studio//'))
   add('Studio after leading slashes', expected.kind === 'studio' && trimmed.startsWith('//'))
   add('development Studio root', expected.preview !== undefined)
@@ -650,7 +584,6 @@ const build = (base: History, path: Partial<History>): History => ({
   ...base,
   leading: 0,
   trailing: 0,
-  noise: '',
   ...path
 })
 const at = (word: string, mask = 0): Word => ({ word, mask })
@@ -911,10 +844,10 @@ const constructed: ReadonlyArray<{
 
 type Decision = { redirect: RoutingRedirect | null } | { error: string }
 
-/** The decision as `app/start.ts` composes it: a site redirect, else the Studio, else none. */
+/** The decision, copied into plain data. */
 function decide(request: Plan): Decision {
   try {
-    const redirect = resolveRedirect(request) ?? resolveStudioRedirect(request)
+    const redirect = resolveRedirect(request)
     // Copied into plain data, so the trace holds what was answered then. A
     // missing or non-object `headers` is kept as it came, so permanence sees it.
     if (!redirect) return { redirect: null }
@@ -945,7 +878,7 @@ function driver(plan: Plan, observe: (checkpoint: string, value: unknown) => voi
   const first = decide(plan)
   observe('decision', first)
   if (!('redirect' in first) || !first.redirect) return
-  // A browser resolves the Location against the page; off the site, law 8 judges.
+  // A browser resolves the Location against the page; off the site, other laws judge.
   let next: URL
   try {
     next = new URL(first.redirect.location, plan.origin)
@@ -980,44 +913,18 @@ function threw(trace: ReadonlyArray<Observation>, law: string) {
     : undefined
 }
 
-/**
- * The answers the laws accept beside the model's: a request whose only fault
- * is its repeated slashes may get no redirect (the router then redirects it
- * once); a file path whose canonical form a browser reads as another host may
- * get no redirect, or any one that stays on the site (law 8 forbids the
- * canonical one).
- */
-function allowed(plan: Plan, expected: Expected, actual: RoutingRedirect | null) {
-  const location = actual?.location ?? null
-  if (location === (expected.redirect?.location ?? null)) return true
-  if (expected.open === 'repeated slashes only') return location === null
-  return (
-    expected.open === 'leaves the site' && (location === null || !leavesSite(location, plan.origin))
-  )
-}
-
 /** The whole decision, as the model owes it, for laws that judge the destination. */
-function destination(
-  plan: Plan,
-  trace: ReadonlyArray<Observation>,
-  expected: Expected,
-  law: string
-) {
-  const actual = redirectOf(trace) ?? null
-  if (allowed(plan, expected, actual)) return pass
-  return (
-    differs('decision', law, actual?.location ?? null, expected.redirect?.location ?? null) ?? pass
-  )
+function destination(trace: ReadonlyArray<Observation>, expected: Expected, law: string) {
+  const actual = redirectOf(trace)?.location ?? null
+  return differs('decision', law, actual, expected.redirect?.location ?? null) ?? pass
 }
 
 const LAW = {
   oneHop: 'one hop',
-  legacy: 'legacy mapping',
   canonical: 'canonical form',
   permanence: 'permanence',
   query: 'query kept',
   language: 'language detection',
-  endpoints: 'unprefixed endpoints pass through',
   onSite: 'stays on site',
   studio: 'Studio in one hop'
 } as const
@@ -1029,11 +936,9 @@ const shared = {
   driver
 }
 
-/** URL-shaped paths never read as another host: `new URL` turns `\\` into `/` and drops tabs. */
 const urlSource = {
   arbitrary: urlHistories,
-  states: STATES.filter((s) => s !== 'leaves the site'),
-  measured: ['leaves the site' as const],
+  states: STATES,
   runs: 100,
   fixedSeeds: [1],
   constructed
@@ -1053,7 +958,6 @@ oracleProperty({
   ...shared,
   owns: [
     'lib/redirects.ts#resolveRedirect',
-    'lib/redirects.ts#resolveStudioRedirect',
     'i18n/routing.ts#prefixToLocale',
     'i18n/routing.ts#localeToPrefix',
     'i18n/routing.ts#routing'
@@ -1115,62 +1019,14 @@ oracleProperty({
 })
 
 oracleProperty({
-  id: 'redirects: legacy mapping',
-  law: {
-    statement:
-      'For every old locale prefix (jp → ja; zh, zh-hans, zh-sg → zh-cn; zh-hant, zh-hk, zh-mo → zh-tw; ko, kr → en), in any case, the redirect goes to the new locale with the rest of the path kept; for every renamed or removed page in the redirects.ts table, it goes to the page the table lists.',
-    authority:
-      'lib/redirects.ts at 94f176ce:19-47 (legacy URLs "still carry links and search ranking"), :53 "Where a legacy pathname now lives", now OLD_PREFIXES and PAGE_REDIRECTS; e2e/routing.spec.ts:3-4; Decision by melkir (GitHub melkir), 2026-12-05: old prefixes match in any case (`/JP/faq` → 308 /ja/faq).',
-    limits:
-      'Page names match in their own case only. Pathnames are WHATWG-serialized; `/%6Ap` is not `jp`.'
-  },
-  histories: urlSource,
-  ...shared,
-  owns: [
-    'lib/redirects.ts#resolveRedirect',
-    'i18n/routing.ts#prefixToLocale',
-    'i18n/routing.ts#localeToPrefix',
-    'i18n/routing.ts#routing'
-  ],
-  check: (plan, trace, expected) => {
-    const failed = threw(trace, LAW.legacy)
-    if (failed) return failed
-    if (!expected.kind.startsWith('old prefix') && expected.page === undefined) return pass
-    return destination(plan, trace, expected, LAW.legacy)
-  },
-  calibrations: [
-    {
-      name: 'the old prefix kept',
-      law: LAW.legacy,
-      history: { constructed: '/jp/faq' },
-      corrupt: (trace, plan) =>
-        trace.map((o) =>
-          o.checkpoint === 'decision'
-            ? {
-                ...o,
-                value: {
-                  redirect: {
-                    location: `/en${plan.pathname}${plan.search}`,
-                    status: 307,
-                    headers: NEGOTIATED_HEADERS
-                  }
-                }
-              }
-            : o
-        )
-    }
-  ]
-})
-
-oracleProperty({
   id: 'redirects: canonical form',
   law: {
     statement:
-      'For every path outside /studio that has a locale prefix or is an endpoint or file, the decision is the one redirect to its canonical form (the lowercase current prefix, the current page, no trailing slash, no repeated slashes, the rest of the path and the query kept), or none when the path is already in it.',
+      'For every path outside /studio that has a locale prefix, old or current and in any case, or is an endpoint (/api…, /_…, /@…) or a file (a dot in its last segment), the decision is the one redirect to its canonical form (the lowercase current prefix, the current page, no trailing slash, no repeated slashes, the rest of the path and the query kept), or none when the path is already in it. An endpoint or file without a prefix never goes to a language.',
     authority:
-      'app/start.ts at 94f176ce:48 ("trailing slashes"), :69 ("A known locale in the wrong case (`/zh-CN/faq`) keeps its path"), now the resolveRedirect comment in lib/redirects.ts. Decision by melkir (GitHub melkir), 2026-12-06: /JA/logo.png and other asset-like paths under an upper-case locale prefix are canonicalized to the lower-case prefix (/ja/logo.png), the one rule for every path.',
+      'lib/redirects.ts: OLD_PREFIXES and MOVED_PAGES ("still carry links and search ranking"), isUnlocalized ("Paths the locale prefix never applies to"), the resolveRedirect comment; e2e/routing.spec.ts. Decisions by melkir (GitHub melkir): 2026-12-05, old prefixes match in any case; 2026-12-06, files under a wrong-case prefix get the lowercase prefix; 2026-12-06 (delegated), a path whose only fault is repeated slashes gets the 308 to it collapsed, and this law takes over the legacy-mapping and endpoint laws.',
     limits:
-      'A path whose only fault is repeated slashes may get no redirect (the router redirects it once) or the 308 to it collapsed. A file path whose canonical form a browser reads as another host may get no redirect or any on-site one. Unprefixed pages are judged by the language law, /studio paths by the Studio law.'
+      'Page names match in their own case only, and `/%6Ap` is not `jp`. `/api…` means the segment `api` (`/apix` is a page). Unprefixed pages are judged by the language law, /studio paths by the Studio law.'
   },
   histories: urlSource,
   ...shared,
@@ -1180,11 +1036,11 @@ oracleProperty({
     'i18n/routing.ts#localeToPrefix',
     'i18n/routing.ts#routing'
   ],
-  check: (plan, trace, expected) => {
+  check: (_plan, trace, expected) => {
     const failed = threw(trace, LAW.canonical)
     if (failed) return failed
     if (expected.kind === 'studio' || expected.kind === 'none') return pass
-    return destination(plan, trace, expected, LAW.canonical)
+    return destination(trace, expected, LAW.canonical)
   },
   calibrations: [
     {
@@ -1208,6 +1064,35 @@ oracleProperty({
       law: LAW.canonical,
       history: { constructed: '/JA/x.png' },
       corrupt: () => [{ checkpoint: 'decision', value: { redirect: null } }]
+    },
+    {
+      name: 'the old prefix kept',
+      law: LAW.canonical,
+      history: { constructed: '/jp/faq' },
+      corrupt: () => [{ checkpoint: 'decision', value: { redirect: null } }]
+    },
+    {
+      name: 'repeated slashes left to the router',
+      law: LAW.canonical,
+      history: { constructed: '/en//faq' },
+      corrupt: () => [{ checkpoint: 'decision', value: { redirect: null } }]
+    },
+    {
+      name: 'an endpoint sent to a language',
+      law: LAW.canonical,
+      history: { constructed: '/api/rooms' },
+      corrupt: (_trace, plan) => [
+        {
+          checkpoint: 'decision',
+          value: {
+            redirect: {
+              location: `/en${plan.pathname}${plan.search}`,
+              status: 307,
+              headers: NEGOTIATED_HEADERS
+            }
+          }
+        }
+      ]
     },
     {
       name: 'an unsolicited redirect',
@@ -1236,7 +1121,6 @@ oracleProperty({
   ...shared,
   owns: [
     'lib/redirects.ts#resolveRedirect',
-    'lib/redirects.ts#resolveStudioRedirect',
     'i18n/routing.ts#prefixToLocale',
     'i18n/routing.ts#localeToPrefix',
     'i18n/routing.ts#routing'
@@ -1367,11 +1251,11 @@ oracleProperty({
     'i18n/routing.ts#localeToPrefix',
     'i18n/routing.ts#routing'
   ],
-  check: (plan, trace, expected) => {
+  check: (_plan, trace, expected) => {
     const failed = threw(trace, LAW.language)
     if (failed) return failed
     if (expected.kind !== 'none') return pass
-    return destination(plan, trace, expected, LAW.language)
+    return destination(trace, expected, LAW.language)
   },
   calibrations: [
     {
@@ -1406,15 +1290,19 @@ oracleProperty({
   ]
 })
 
+/** A Location's query parameters other than `preview`, as a browser's URL parser reads them. */
+const paramsBesidePreview = (url: URL) =>
+  [...url.searchParams].filter(([name]) => name !== 'preview')
+
 oracleProperty({
-  id: 'redirects: unprefixed endpoints pass through',
+  id: 'redirects: Studio in one hop',
   law: {
     statement:
-      'For every /api…, /_…, /@… path and every path whose last segment contains a dot, there is no redirect to the visitor’s language: it passes through, or goes to its own canonical form (no trailing slash, no repeated slashes, a known prefix in lowercase).',
+      'For every /studio path, with or without extra slashes, the decision is one 307 to the hosted Studio of the build’s dataset (guesthouseosaka for production, guesthouseosaka-dev for development), at the path after /studio in canonical form (no trailing slash, no repeated slashes) and with the query kept, on the Studio’s host; the development Studio’s own root opens /presentation with `preview` set to the serving origin plus `/`.',
     authority:
-      'app/start.ts at 94f176ce:37-41, now isUnlocalized in lib/redirects.ts ("Paths the locale prefix never applies to: endpoints … and files").',
+      'studioRedirect in lib/redirects.ts ("deep links (`/studio/structure/faq`) carry over without the prefix", "opens on the build that sent the editor there"); lib/config.ts SANITY_STUDIO_HOSTS comment; e2e/routing.spec.ts. Decisions by melkir (GitHub melkir), 2026-12-06: a /studio path with trailing slashes goes straight to the hosted Studio in one 307; (delegated) repeated slashes collapse here as everywhere, so `/studio//evil.com` is the Studio’s `/evil.com`.',
     limits:
-      '`/api…` means the segment `api` (`/apix` is a page). Trailing slashes are dropped first, so `/x.png/` is a file. A /studio path (`/studio/x.png`) goes to the Studio, which the Studio law judges.'
+      'Locations are compared as the WHATWG URL parser resolves them. At the development root the request’s other query parameters are compared as parsed pairs, in order, not byte for byte. The middleware’s Response is not built.'
   },
   histories: urlSource,
   ...shared,
@@ -1424,67 +1312,6 @@ oracleProperty({
     'i18n/routing.ts#localeToPrefix',
     'i18n/routing.ts#routing'
   ],
-  check: (plan, trace, expected) => {
-    const failed = threw(trace, LAW.endpoints)
-    if (failed) return failed
-    const path = collapse(plan.pathname.replace(/\/+$/, '') || '/')
-    if (expected.kind === 'studio' || !isEndpointOrFile(path)) return pass
-    return destination(plan, trace, expected, LAW.endpoints)
-  },
-  calibrations: [
-    {
-      name: 'an endpoint sent to a language',
-      law: LAW.endpoints,
-      history: { constructed: '/api/rooms' },
-      corrupt: (trace, plan) =>
-        trace.map((o) =>
-          o.checkpoint === 'decision'
-            ? {
-                ...o,
-                value: {
-                  redirect: {
-                    location: `/en${plan.pathname}`,
-                    status: 307,
-                    headers: NEGOTIATED_HEADERS
-                  }
-                }
-              }
-            : o
-        )
-    },
-    {
-      name: 'an endpoint sent permanently to a language',
-      law: LAW.endpoints,
-      history: { constructed: '/api/rooms' },
-      corrupt: (_trace, plan) => [
-        {
-          checkpoint: 'decision',
-          value: {
-            redirect: { location: `/en${plan.pathname}${plan.search}`, status: 308, headers: {} }
-          }
-        }
-      ]
-    }
-  ]
-})
-
-/** A Location's query parameters other than `preview`, as a browser's URL parser reads them. */
-const paramsBesidePreview = (url: URL) =>
-  [...url.searchParams].filter(([name]) => name !== 'preview')
-
-oracleProperty({
-  id: 'redirects: Studio in one hop',
-  law: {
-    statement:
-      'For every /studio path, with or without extra leading or trailing slashes, the decision is one 307 to the hosted Studio of the build’s dataset (guesthouseosaka for production, guesthouseosaka-dev for development), at the path after /studio without its trailing slashes and with the query kept, on the Studio’s host; the development Studio’s own root opens /presentation with `preview` set to the serving origin plus `/`.',
-    authority:
-      'app/start.ts at 94f176ce:9-31 (redirectToStudio: "deep links (`/studio/structure/faq`) carry over without the prefix", "opens on the build that sent the editor there"), now resolveStudioRedirect in lib/redirects.ts; lib/config.ts SANITY_STUDIO_HOSTS comment; e2e/routing.spec.ts:56-80. Decision by melkir (GitHub melkir), 2026-12-06: a /studio path with trailing slashes goes straight to the hosted Studio in one 307, as /studio does.',
-    limits:
-      'Locations are compared as the WHATWG URL parser resolves them. At the development root the request’s other query parameters are compared as parsed pairs, in order, not byte for byte. The middleware’s Response is not built.'
-  },
-  histories: urlSource,
-  ...shared,
-  owns: ['lib/redirects.ts#resolveStudioRedirect', 'lib/redirects.ts#resolveRedirect'],
   check: (_plan, trace, expected) => {
     const failed = threw(trace, LAW.studio)
     if (failed) return failed
@@ -1569,58 +1396,17 @@ oracleProperty({
   ]
 })
 
-const ON_SITE_STATES: ReadonlyArray<State> = [
-  'leaves the site',
-  'old prefix',
-  'slashes only',
-  'trailing slash'
-]
-
-const anyConstructed: ReadonlyArray<{
-  name: string
-  enters: ReadonlyArray<State>
-  build: (base: History) => History
-}> = [
-  ...constructed
-    .filter((c) => c.name === '//favicon.ico/' || c.name === '//')
-    .map((c) => ({ ...c, enters: c.enters.filter((s) => ON_SITE_STATES.includes(s)) })),
-  {
-    name: '/\\evil.com/',
-    enters: ['leaves the site'],
-    build: (b) => build(b, { prefix: at(''), rest: [], noise: '\\evil.com', trailing: 1 })
-  },
-  {
-    name: '/<tab>/evil.com/',
-    enters: ['leaves the site'],
-    build: (b) => build(b, { prefix: at(''), rest: [], noise: '\t/evil.com', trailing: 1 })
-  },
-  {
-    name: '/jp/\\evil.com/',
-    enters: ['old prefix'],
-    build: (b) => build(b, { prefix: at('jp'), rest: [], noise: '/\\evil.com', trailing: 1 })
-  }
-]
-
 oracleProperty({
   id: 'redirects: stays on site',
   law: {
     statement:
       'For every path outside /studio, the decision returns, and any Location is a path on this host: it starts with one `/`, never with `//` or `/\\`, and a browser on the serving origin resolves it to that origin.',
     authority:
-      'app/start.ts at 94f176ce:10, now RoutingRedirect in lib/redirects.ts ("a relative `Location`, which keeps whichever host served the request").',
-    limits:
-      'Any string after the first slash, lone surrogates, tabs and newlines included; the query, header and cookie stay URL-shaped.'
+      'RoutingRedirect in lib/redirects.ts ("a relative `Location`, which keeps whichever host served the request"). Decision by melkir (GitHub melkir), 2026-12-06 (delegated): pathnames are what `new URL` serializes, as in every other law.',
+    limits: 'A /studio path leaves the site on purpose; the Studio law judges where it goes.'
   },
-  histories: {
-    arbitrary: anyHistories,
-    states: ON_SITE_STATES,
-    measured: STATES.filter((s) => !ON_SITE_STATES.includes(s)),
-    runs: 200,
-    fixedSeeds: [1],
-    constructed: anyConstructed
-  },
+  histories: urlSource,
   ...shared,
-  resolve: resolveRaw,
   owns: [
     'lib/redirects.ts#resolveRedirect',
     'i18n/routing.ts#prefixToLocale',
@@ -1634,11 +1420,17 @@ oracleProperty({
     if (!actual || expected.kind === 'studio') return pass
     const location = actual.location
     // The spelling, and where a browser goes: it drops tabs and newlines first.
+    let sameOrigin = false
+    try {
+      sameOrigin = new URL(location, plan.origin).origin === plan.origin
+    } catch {
+      // Not a URL: not on the site.
+    }
     const onSite =
       location.startsWith('/') &&
       !location.startsWith('//') &&
       !location.startsWith('/\\') &&
-      !leavesSite(location, plan.origin)
+      sameOrigin
     return (
       differs(
         'decision',

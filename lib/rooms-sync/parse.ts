@@ -119,7 +119,7 @@ export function parseListing(html: string, propertyId: string): ParsedRoom[] {
 
     const cells = childrenNamed(row, 'TD')
     if (cells.length <= COLUMNS.fees) {
-      throw new ParseError(`Row has ${cells.length} cells, expected at least ${COLUMNS.fees + 1}`)
+      throw new ParseError(`Row has ${cells.length} cells, expected more than ${COLUMNS.fees}`)
     }
 
     // The status cell holds the label and, for upcoming rooms, the date under it. A label
