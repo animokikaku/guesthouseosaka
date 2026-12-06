@@ -34,8 +34,8 @@ The laws. Same key: for every URL and every set of campaign pieces inserted
 anywhere in its query, the URL handed to the site is byte for byte the one
 handed over for the URL without them ("left out of the cache key",
 lib/cache-key.ts:2-5). Exact strip: for every URL, `tracking` holds exactly
-its campaign params, in order and with duplicates, and every other piece, the
-path and the hash are kept as written. Attribution survives: for every site
+its campaign params as written, in order and with duplicates, and every other
+piece, the path and the hash are kept as written. Attribution survives: for every site
 path and every list the strip returns, the redirect goes to the same path,
 query and hash, with the campaign pieces appended byte for byte, before the hash and before
 any trailing control characters a browser drops (`'/en\x01'` must not
@@ -54,11 +54,16 @@ gateway is a 500.
 How the oracle knows. The model splits the query into pieces and decodes names
 with its own form decoder; it never calls `URLSearchParams`. Places are
 compared through the WHATWG URL parser, the browser's own resolution, against
-two unrelated bases, so a location that names a host cannot pass as a path.
-The histories insert campaign pieces between pieces that `URLSearchParams`
-rewrites, near-miss names (`UTM_source`, `gclid+`, `?utm_source`, a UTF-8 BOM
-before `utm_`), and Locations that reach another host by slashes, backslashes,
-tabs, dot segments or an unparseable host. The drivers call the three exports
+two unrelated bases, so a location that names a host cannot pass as a path;
+a place keeps whether it has a fragment, since `/en#` drops the request's
+fragment and `/en` inherits it. Bytes the parser would re-encode are compared
+raw: the tracking entries, and the campaign pieces a Location ends with (`a b`
+and `a%20b` are one place).
+The histories insert campaign pieces, their names percent-encoded in places
+(`%67clid`), between pieces that `URLSearchParams` rewrites, near-miss names
+(`UTM_source`, `gclid+`, `?utm_source`, a UTF-8 BOM before `utm_`), and
+Locations that reach another host by slashes, backslashes, tabs, dot segments
+or an unparseable host. The drivers call the three exports
 as `app/worker.ts` composes them and record a throw as an observation.
 
 Limits. The worker's own `Request` and `Response` plumbing is not run, since
@@ -165,10 +170,33 @@ function isSitePath(location: string) {
   )
 }
 
-/** Where a site path goes: its path, its non-empty query pieces, its hash. */
+/**
+ * Where a site path goes: its path, its non-empty query pieces, and its
+ * fragment with the `#`, or `null` when it has none. `URL.hash` is `''` for
+ * both `/en#` and `/en`, yet a browser that follows a redirect to `/en` keeps
+ * the request's fragment and one to `/en#` drops it (Fetch, HTTP-redirect
+ * fetch: "If locationURL's fragment is null, set locationURL's fragment to
+ * request's current URL's fragment"), so the fragment is read from `href`.
+ */
 function placeOf(location: string) {
-  const url = new URL(location, BASES[0])
-  return { pathname: url.pathname, pieces: queryPieces(url.search), hash: url.hash }
+  const { pathname, search, href } = new URL(location, BASES[0])
+  const hash = href.indexOf('#')
+  return { pathname, pieces: queryPieces(search), fragment: hash === -1 ? null : href.slice(hash) }
+}
+
+/**
+ * The last `count` query pieces of a Location as the browser sends them,
+ * read from its raw text: leading and trailing C0 controls and spaces
+ * stripped and tabs and newlines dropped, as the URL parser does first, but
+ * nothing percent-encoded yet. Through the parser a raw space and `%20` are
+ * the same place; only the raw text shows whether a campaign value kept its
+ * bytes.
+ */
+function lastRawPieces(location: string, count: number) {
+  const text = location.replace(/^[\0- ]+|[\0- ]+$/g, '').replace(/[\t\n\r]/g, '')
+  const query = text.split('#', 1)[0]
+  const pieces = query.includes('?') ? queryPieces(query.slice(query.indexOf('?'))) : []
+  return pieces.slice(pieces.length - count)
 }
 
 // ---------------------------------------------------------------------------
@@ -259,20 +287,62 @@ const keptPiece: fc.Arbitrary<Piece> = fc.record({
   value: fc.option(value, { nil: null })
 })
 
-/** Campaign names as a visitor's link may spell them, encoded ones included. */
-const CAMPAIGN_SPELLINGS = [
+/**
+ * Campaign names as a visitor's link may spell them: written out, or with any
+ * of their letters, digits and `_` percent-encoded (`%67clid`, `utm%5fsource`),
+ * which the form decoding reads as the same name. Bit `i` of the mask encodes
+ * character `i`; `LOWER_HEX` writes the escapes' hex digits in lower case.
+ */
+const CAMPAIGN_NAMES = [
   ...CLICK_IDS,
   'utm_source',
   'utm_medium',
   'utm_campaign',
+  'utm_term',
   'utm_',
   'utm_id',
-  'utm%5Fsource',
-  '%75tm_term',
   'utm_+a'
 ]
+const LOWER_HEX = 1 << 14
+const ESCAPABLE = /^\w$/
+function spell([name, mask]: [string, number]) {
+  // The names are ASCII, so a character's index is its position.
+  return name.replace(/./g, (char, index: number) => {
+    if (!(mask & (1 << index)) || !ESCAPABLE.test(char)) return char
+    const hex = char.charCodeAt(0).toString(16).toUpperCase()
+    return `%${mask & LOWER_HEX ? hex.toLowerCase() : hex}`
+  })
+}
+function unspell(spelled: unknown): [string, number] {
+  if (typeof spelled !== 'string') throw new Error('not a campaign name')
+  let name = ''
+  let mask = 0
+  for (let index = 0; index < spelled.length;) {
+    const escape = /^%([\da-f]{2})/i.exec(spelled.slice(index))
+    const char = escape ? String.fromCharCode(Number.parseInt(escape[1], 16)) : spelled[index]
+    if (escape) {
+      if (!ESCAPABLE.test(char)) throw new Error(`not a spelling: ${spelled}`)
+      mask |= 1 << name.length
+      if (/[a-f]/.test(escape[1])) mask |= LOWER_HEX
+    }
+    name += char
+    index += escape ? 3 : 1
+  }
+  if (!CAMPAIGN_NAMES.includes(name) || spell([name, mask]) !== spelled)
+    throw new Error(`not a campaign spelling: ${spelled}`)
+  return [name, mask]
+}
+const campaignName = fc
+  .tuple(
+    fc.constantFrom(...CAMPAIGN_NAMES),
+    fc.oneof(
+      { arbitrary: fc.constant(0), weight: 2 },
+      { arbitrary: fc.nat({ max: 0x7fff }), weight: 1 }
+    )
+  )
+  .map(spell, unspell)
 const campaignPiece: fc.Arbitrary<Piece> = fc.record({
-  name: fc.constantFrom(...CAMPAIGN_SPELLINGS),
+  name: campaignName,
   value: fc.option(value, { nil: null })
 })
 
@@ -283,15 +353,6 @@ function attempt<T>(call: () => T): T | { threw: string } {
   } catch (error) {
     return { threw: String(error) }
   }
-}
-
-/** Production's tracking entries as the (name, value) pairs they stand for. */
-function asPair(entry: string | readonly [string, string]) {
-  // A raw piece is decoded by the platform's form parser; the leading `&`
-  // keeps a leading `?`, which the constructor would otherwise drop.
-  return typeof entry === 'string'
-    ? ([...new URLSearchParams(`&${entry}`)][0] ?? ['', ''])
-    : [entry[0], entry[1]]
 }
 
 const valueAt = (trace: ReadonlyArray<Observation>, checkpoint: string) =>
@@ -324,7 +385,7 @@ const queryHistory: fc.Arbitrary<QueryHistory> = fc.record({
   query: fc.option(fc.array(keptPiece, { minLength: 1, maxLength: 4 }), { nil: null }),
   campaign: fc.array(
     fc.record({
-      name: fc.constantFrom(...CAMPAIGN_SPELLINGS),
+      name: campaignName,
       value: fc.option(value, { nil: null }),
       at: fc.nat({ max: 8 })
     }),
@@ -383,6 +444,12 @@ function queryStates(plan: QueryPlan) {
     if (new Set(names).size < names.length) states.push('repeated campaign param')
     if (kept.some((piece) => pieceName(piece).startsWith('?')))
       states.push('leading ? in a kept name')
+    if (
+      campaign.some(
+        (piece) => piece.split('=', 1)[0].includes('%') && CLICK_IDS.includes(pieceName(piece))
+      )
+    )
+      states.push('percent-encoded click id')
   }
   return states
 }
@@ -449,6 +516,25 @@ const queryConstructed = [
       query: [{ name: '?utm_source', value: 'a' }, ...(base.query ?? []).slice(0, 3)],
       campaign: [{ name: 'utm_medium', value: 'b', at: 1 }, ...base.campaign.slice(0, 3)]
     })
+  },
+  {
+    // A literal `gclid` beside the encoded one is the control, and the `%2B`
+    // in both a kept and a campaign value lets a calibration change only the
+    // campaign's escape.
+    name: 'percent-encoded click id',
+    enters: ['percent-encoded click id'],
+    build: (base: QueryHistory): QueryHistory => ({
+      ...base,
+      query: [
+        { name: 'flag', value: null },
+        { name: 'q', value: 'a%2B' }
+      ],
+      campaign: [
+        { name: '%67clid', value: 'b', at: 1 },
+        { name: 'gclid', value: 'a%2B', at: 8 },
+        ...base.campaign.slice(0, 2)
+      ]
+    })
   }
 ]
 
@@ -512,10 +598,11 @@ oracleProperty({
   owns: ['lib/cache-key.ts#withoutTrackingParams'],
   law: {
     statement:
-      'For every URL, withoutTrackingParams returns in tracking exactly its campaign params, in order and with duplicates, and a url that keeps the path, the hash and every other query piece as written.',
-    authority: 'lib/cache-key.ts:31 ("the parameters it had, in order"); app/worker.ts:28-29.',
+      'For every URL, withoutTrackingParams returns in tracking exactly its campaign params as written, in order and with duplicates, and a url that keeps the path, the hash and every other query piece as written.',
+    authority:
+      'lib/cache-key.ts:35-36 ("the parameters it had, in order, as written"); app/worker.ts:30 and 43, which hand the entries to withTrackingParams unchanged.',
     limits:
-      'tracking is compared as the (name, value) pairs its entries stand for; the bytes they carry are judged by attribution survives. Names are case-sensitive. A `?` with nothing after it stays when no campaign param is present.'
+      'Names are case-sensitive. A `?` with nothing after it stays when no campaign param is present.'
   },
   histories: {
     arbitrary: queryHistory,
@@ -532,7 +619,7 @@ oracleProperty({
     const kept = pieces.filter((piece) => !isCampaignPiece(piece))
     return {
       url: plan.head + (kept.length === 0 ? '' : `?${kept.join('&')}`) + plan.tail,
-      tracking: pieces.filter(isCampaignPiece).map((piece) => [pieceName(piece), pieceValue(piece)])
+      tracking: pieces.filter(isCampaignPiece)
     }
   },
   reached: (plan) => queryStates(plan),
@@ -540,7 +627,8 @@ oracleProperty({
     const result = attempt(() => withoutTrackingParams(new URL(plan.href)))
     if ('threw' in result) return observe('url', result)
     observe('url', result.url.href)
-    observe('tracking', result.tracking.map(asPair))
+    // The raw entries, as app/worker.ts hands them to withTrackingParams.
+    observe('tracking', [...result.tracking])
   },
   check: (_plan, trace, expected) =>
     differs('url', EXACT_STRIP, valueAt(trace, 'url'), expected.url) ??
@@ -555,6 +643,20 @@ oracleProperty({
         trace.map((observation) =>
           observation.checkpoint === 'tracking'
             ? { ...observation, value: (observation.value as unknown[]).slice(0, -1) }
+            : observation
+        )
+    },
+    {
+      name: "a campaign value's escape changes case",
+      law: EXACT_STRIP,
+      history: { constructed: 'percent-encoded click id' },
+      corrupt: (trace) =>
+        trace.map((observation) =>
+          observation.checkpoint === 'tracking'
+            ? {
+                ...observation,
+                value: (observation.value as string[]).map((entry) => entry.replace('%2B', '%2b'))
+              }
             : observation
         )
     }
@@ -653,9 +755,9 @@ oracleProperty({
     statement:
       'For every site path and every tracking list withoutTrackingParams returns, withTrackingParams(location, tracking) goes to the same path, query and hash, with the campaign params appended exactly as the visitor sent them.',
     authority:
-      'lib/cache-key.ts:43-46 ("so a campaign keeps its attribution"); Decision by melkir (GitHub melkir), 2026-12-05: Shift_JIS campaign values turned into U+FFFD (`utm_campaign=%93%FA%96%7B` → `%EF%BF%BD…`) is a bug.',
+      'lib/cache-key.ts:52-56 ("added back, byte for byte, so a campaign keeps its attribution"); Decision by melkir (GitHub melkir), 2026-12-05: Shift_JIS campaign values turned into U+FFFD (`utm_campaign=%93%FA%96%7B` → `%EF%BF%BD…`) is a bug.',
     limits:
-      'Same place is judged after the browser resolves both: empty query pieces may come or go, and the campaign params move to the end of the query. Tracking lists come from withoutTrackingParams, the only producer. A leading tab, space or backslash before the first `/` is left out (not settled).'
+      'Same place is judged after the browser resolves both: empty query pieces may come or go, and the campaign params move to the end of the query. The appended pieces are also compared as raw text, since the parser encodes a raw space into the same place as `%20`. Tracking lists come from withoutTrackingParams, the only producer. A leading tab, space or backslash before the first `/` is left out (not settled).'
   },
   histories: {
     arbitrary: sitePathHistory,
@@ -664,6 +766,7 @@ oracleProperty({
       'site path through dot segments to //',
       'location with query and hash',
       'second # in the hash',
+      'empty fragment',
       'no campaign params'
     ],
     measured: ['root'],
@@ -706,6 +809,15 @@ oracleProperty({
         })
       },
       {
+        name: 'empty fragment',
+        enters: ['empty fragment'],
+        build: (base: SitePathHistory): SitePathHistory => ({
+          head: 'en',
+          rest: '#',
+          campaign: [{ name: 'utm_source', value: 'a' }, ...base.campaign.slice(0, 3)]
+        })
+      },
+      {
         name: 'no campaign params',
         enters: ['no campaign params'],
         build: (base: SitePathHistory): SitePathHistory => ({ ...base, campaign: [] })
@@ -722,7 +834,7 @@ oracleProperty({
       throw new Error(`the grammar made a non-site path: ${plan.location}`)
     const place = placeOf(plan.location)
     const campaign = queryPieces(new URL(plan.url).search).filter(isCampaignPiece)
-    return { ...place, pieces: [...place.pieces, ...campaign] }
+    return { place: { ...place, pieces: [...place.pieces, ...campaign] }, appended: campaign }
   },
   reached: (plan) => {
     const campaign = queryPieces(new URL(plan.url).search)
@@ -732,13 +844,15 @@ oracleProperty({
       states.push('site path through dot segments to //')
     if (/^[^#]*\?.*#/.test(plan.location)) states.push('location with query and hash')
     if (/#.*#/.test(plan.location)) states.push('second # in the hash')
+    if (placeOf(plan.location).fragment === '#') states.push('empty fragment')
     if (campaign.length === 0) states.push('no campaign params')
     if (plan.location === '/') states.push('root')
     return states
   },
   driver: redirect,
-  // The checkpoint is the rebuilt Location: it must stay a site path, and
-  // resolve to the owed place.
+  // The checkpoint is the rebuilt Location: it must stay a site path, resolve
+  // to the owed place, and end its query with the visitor's campaign pieces
+  // as raw text.
   check: (_plan, trace, expected) => {
     const location = valueAt(trace, 'location')
     if (typeof location !== 'string' || !isSitePath(location))
@@ -746,7 +860,16 @@ oracleProperty({
         actual: location,
         expected
       })
-    return differs('location', ATTRIBUTION, placeOf(location), expected) ?? pass
+    return (
+      differs('location', ATTRIBUTION, placeOf(location), expected.place) ??
+      differs(
+        'location',
+        ATTRIBUTION,
+        lastRawPieces(location, expected.appended.length),
+        expected.appended
+      ) ??
+      pass
+    )
   },
   calibrations: [
     {
@@ -757,6 +880,29 @@ oracleProperty({
         trace.map((observation) =>
           observation.checkpoint === 'location'
             ? { ...observation, value: String(observation.value).replace('%93', '%EF%BF%BD') }
+            : observation
+        )
+    },
+    {
+      name: 'an empty fragment is dropped',
+      law: ATTRIBUTION,
+      history: { constructed: 'empty fragment' },
+      corrupt: (trace) =>
+        trace.map((observation) =>
+          observation.checkpoint === 'location'
+            ? { ...observation, value: String(observation.value).replace(/#$/, '') }
+            : observation
+        )
+    },
+    {
+      // `a b` resolves to the same place as `a%20b`; only the raw text differs.
+      name: "a campaign value's %20 arrives as a space",
+      law: ATTRIBUTION,
+      history: { constructed: 'location with query and hash' },
+      corrupt: (trace) =>
+        trace.map((observation) =>
+          observation.checkpoint === 'location'
+            ? { ...observation, value: String(observation.value).replace('a%20b', 'a b') }
             : observation
         )
     }

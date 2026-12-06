@@ -58,7 +58,8 @@
  *
  * How the oracle knows: the model reads only the row as intended (never the
  * HTML) and states each law as a formula over it. The histories render that
- * row in every spelling the laws allow, and break the page's shape for
+ * row in every spelling the laws allow, unknown labels among them the names
+ * every object inherits (`Constructor`, `__pro<br>to__`), and break the page's shape for
  * (malformed page); constructed histories put each edge (a label broken over
  * lines, an impossible day, an amount at its bound, a row one cell short) in
  * every campaign. The driver calls `parseListing` and `validateRooms` on the
@@ -76,7 +77,7 @@
 import { differs, oracleProperty, pass, violation, type Observation } from '@tanstack/oracles'
 import * as fc from 'fast-check'
 import type { Room, RoomStatus } from '@/lib/rooms-sync/room'
-import { parseListing, validateRooms, type ParsedRoom } from '@/lib/rooms-sync/parse'
+import { ParseError, parseListing, validateRooms, type ParsedRoom } from '@/lib/rooms-sync/parse'
 import {
   hasRooms,
   parseRoomKey,
@@ -101,9 +102,30 @@ const DATE_SPELLINGS_DECISION =
 // The row as intended, and its spelling
 // ---------------------------------------------------------------------------
 
+// Labels named after a property every object inherits, so a lookup that reads
+// inherited properties finds one for them. They name no status. Two have
+// whitespace inside a word, which the reading folds away like any other.
+const PROTOTYPE_LABELS = [
+  'constructor',
+  '__proto__',
+  'toString',
+  'toLocaleString',
+  'valueOf',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+  'con structor',
+  '__pro to__'
+] as const
+
 // The laws' own list of labels (docs/rooms.md, Statuses), and labels that name
 // no status. An unknown label is one that no reading of the law makes known:
-// 'availablesoon' or 'avail able' are left out (see limits).
+// 'availablesoon' or 'avail able' are left out (see limits). The model reads
+// this table by own property only, so '__proto__' is a computed key.
 const LABELS = {
   空室: 'available',
   空室予定: 'upcoming',
@@ -117,7 +139,21 @@ const LABELS = {
   満室: 'unknown',
   予定: 'unknown',
   reserved: 'unknown',
-  soon: 'unknown'
+  soon: 'unknown',
+  constructor: 'unknown',
+  ['__proto__']: 'unknown',
+  toString: 'unknown',
+  toLocaleString: 'unknown',
+  valueOf: 'unknown',
+  hasOwnProperty: 'unknown',
+  isPrototypeOf: 'unknown',
+  propertyIsEnumerable: 'unknown',
+  __defineGetter__: 'unknown',
+  __defineSetter__: 'unknown',
+  __lookupGetter__: 'unknown',
+  __lookupSetter__: 'unknown',
+  'con structor': 'unknown',
+  '__pro to__': 'unknown'
 } as const satisfies Record<string, RoomStatus | 'unknown'>
 type Label = keyof typeof LABELS
 const KNOWN_LABELS = [
@@ -129,7 +165,17 @@ const KNOWN_LABELS = [
   'available soon',
   'n/a'
 ] as const
-const UNKNOWN_LABELS = ['', '募集停止', '満室', '予定', 'reserved', 'soon'] as const
+const UNKNOWN_LABELS = [
+  '',
+  '募集停止',
+  '満室',
+  '予定',
+  'reserved',
+  'soon',
+  ...PROTOTYPE_LABELS
+] as const
+// English labels, and the property names above, are spelled word by word.
+const isEnglishLabel = (label: Label) => /^[A-Za-z_ /]*$/.test(label)
 
 // What may sit between two characters of a Japanese label, or between the
 // words of 'available soon' (every one but the first). Raw newlines and <br>
@@ -301,8 +347,7 @@ function spellCase(word: string, mode: number) {
 }
 
 function spellLabel(row: RowSpec): string {
-  const isEnglish = /^[a-z /]*$/.test(row.label)
-  if (!isEnglish) {
+  if (!isEnglishLabel(row.label)) {
     const chars = Array.from(row.label)
     return chars.map((c, i) => (i === 0 ? c : SEPARATORS[row.seps[i - 1]] + c)).join('')
   }
@@ -562,11 +607,20 @@ function listingDriver(
   }
   observe(
     'rows',
-    parsed.map((room) => ({ ...room }))
+    parsed.map((room) => ({ ...room, status: statusData(room.status) }))
   )
   const { rooms, problems } = validateRooms(parsed)
-  observe('validated', { rooms: rooms.map((room) => ({ ...room })), problems })
+  observe('validated', {
+    rooms: rooms.map((room) => ({ ...room, status: statusData(room.status) })),
+    problems
+  })
 }
+
+/** A status as data: anything but a string or null (a function, an object) is recorded by its kind. */
+const statusData = (status: unknown) =>
+  typeof status === 'string' || status === null
+    ? status
+    : `not a status: ${Object.prototype.toString.call(status)}`
 
 const valueAt = (trace: readonly Observation[], checkpoint: string) =>
   trace.find((o) => o.checkpoint === checkpoint)?.value
@@ -582,7 +636,7 @@ const parsedRows = (trace: readonly Observation[]) => (valueAt(trace, 'rows') ??
 
 // --- Reach: predicates over the plan
 
-const isJapanese = (row: RowSpec) => !/^[a-z /]*$/.test(row.label)
+const isJapanese = (row: RowSpec) => !isEnglishLabel(row.label)
 const gapsOf = (row: RowSpec) => row.seps.slice(0, Math.max(0, Array.from(row.label).length - 1))
 
 function listingReach(plan: ListingPlan): Record<string, boolean> {
@@ -641,6 +695,9 @@ function listingReach(plan: ListingPlan): Record<string, boolean> {
     'two comma groups': anyYen((s) => s.value >= 1_000_000),
     'amount as text': any((row) => row.rent.kind === 'text' || row.fee.kind === 'text'),
     'unknown status': bad((row) => LABELS[row.label] === 'unknown'),
+    'label named after an inherited property': bad((row) =>
+      (PROTOTYPE_LABELS as readonly string[]).includes(row.label)
+    ),
     'invalid room number': bad((_, i) => !ROOM_NUMBER_LAW.test(plan.roomNumbers[i])),
     'room listed twice': bad((_, i) => plan.roomNumbers.indexOf(plan.roomNumbers[i]) < i),
     'rent out of range': bad((row) => !within(intendedYen(row.rent), 1_000, 1_000_000)),
@@ -924,6 +981,31 @@ const listingConstructed: Constructed[] = [
     build: (base) => {
       const [first, ...rest] = cleanRows(base)
       return { ...base, rows: [...rest, { ...first, label: '募集停止' }] }
+    }
+  },
+  {
+    // `Constructor` lowercases to a property every object inherits.
+    name: 'Constructor as a label',
+    enters: ['unknown status', 'label named after an inherited property'],
+    build: (base) => {
+      const [first, ...rest] = cleanRows(base)
+      return { ...base, rows: [{ ...first, label: 'constructor', caseMode: 2 }, ...rest] }
+    }
+  },
+  {
+    // `__pro<br>to__` read whole is `__proto__`, then a date under it.
+    name: '__proto__ broken over lines',
+    enters: ['unknown status', 'label named after an inherited property'],
+    build: (base) => {
+      const [first, ...rest] = cleanRows(base)
+      const row = day(
+        { ...first, label: '__pro to__', seps: [SEP('<br>') - 1, 0, 0] },
+        2026,
+        12,
+        20,
+        'slash'
+      )
+      return { ...base, rows: [...rest, row] }
     }
   },
   {
@@ -1332,7 +1414,7 @@ function malformedModel(plan: MalformedPlan) {
     'no header row': `"${word}"`,
     'short row': `at least ${COLUMN_COUNT}`
   }
-  return { name: 'ParseError', names: names[h.defect] ?? null }
+  return { parseError: true, name: 'ParseError', names: names[h.defect] ?? null }
 }
 
 const MALFORMED_STATES = [...DEFECTS, 'row one cell short', 'row without cells']
@@ -1356,6 +1438,22 @@ const malformed = (
   build: (base: MalformedHistory): MalformedHistory => ({ ...base, ...change })
 })
 
+const malformedDriver =
+  (parse: typeof parseListing = parseListing) =>
+  (plan: MalformedPlan, observe: (checkpoint: string, value: unknown) => void) => {
+    try {
+      const rows = parse(plan.html, plan.propertyId)
+      observe('result', `returned ${rows.length} rows`)
+    } catch (error) {
+      // The class, not its name: a plain Error named 'ParseError' is not one.
+      observe('result', {
+        parseError: error instanceof ParseError,
+        name: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : String(error)
+      })
+    }
+  }
+
 const MALFORMED_LAW = 'malformed page'
 oracleProperty({
   id: 'rooms.malformed-page',
@@ -1365,7 +1463,7 @@ oracleProperty({
     authority:
       'lib/rooms-sync/parse.ts:9 (ParseError: "The page doesn\'t have the layout this parser expects; nothing in it can be trusted"), :100 (a page cut off mid-table finds none); docs/rooms.md:34-36 ("a layout change fails the parse instead of reading the wrong column"); lib/rooms-sync/__tests__/parse.test.ts:143-162 (cut off, missing table, moved column: /expected one with "広さ"/).',
     limits:
-      "The rows of a malformed page are drawn from the listing grammar; a page with several defects at once is not generated. Only ParseError's name and the words above are checked, not the rest of its message."
+      'The rows of a malformed page are drawn from the listing grammar; a page with several defects at once is not generated. Only that the error is a ParseError (its class and its name) and the words above are checked, not the rest of its message.'
   },
   owns: ['lib/rooms-sync/parse.ts#parseListing'],
   histories: {
@@ -1426,31 +1524,23 @@ oracleProperty({
   }),
   model: malformedModel,
   reached: malformedReach,
-  driver: (plan, observe) => {
-    try {
-      const rows = parseListing(plan.html, plan.propertyId)
-      observe('result', `returned ${rows.length} rows`)
-    } catch (error) {
-      observe(
-        'result',
-        error instanceof Error
-          ? { name: error.name, message: error.message }
-          : { name: typeof error, message: String(error) }
-      )
-    }
-  },
+  driver: malformedDriver(),
   // The message is compared only for the words the law names in it.
   check: (_plan, trace, expected) => {
     const result = valueAt(trace, 'result')
     if (typeof result === 'string' || result === undefined)
       return violation('result', `parseListing ${String(result)}`, MALFORMED_LAW)
-    const { name, message } = result as { name: string; message: string }
+    const { parseError, name, message } = result as {
+      parseError: boolean
+      name: string
+      message: string
+    }
     const named = expected.names === null || message.includes(expected.names)
     return (
       differs(
         'result',
         MALFORMED_LAW,
-        { name, names: named ? expected.names : message },
+        { parseError, name, names: named ? expected.names : message },
         expected
       ) ?? pass
     )
@@ -1474,6 +1564,7 @@ oracleProperty({
             ? {
                 ...o,
                 value: {
+                  parseError: false,
                   name: 'TypeError',
                   message: "Cannot read properties of undefined (reading 'structuredText')"
                 }
@@ -1491,12 +1582,28 @@ oracleProperty({
             ? {
                 ...o,
                 value: {
+                  parseError: true,
                   name: 'ParseError',
                   message: 'Column 7 is "x", expected one with "賃料"'
                 }
               }
             : o
         )
+    },
+    {
+      // A plain Error dressed as one: same name, same message, not a ParseError.
+      name: 'a plain Error named ParseError',
+      law: MALFORMED_LAW,
+      history: { constructed: 'row one cell short' },
+      driver: malformedDriver((html, propertyId) => {
+        try {
+          return parseListing(html, propertyId)
+        } catch (error) {
+          const plain = new Error((error as Error).message)
+          plain.name = (error as Error).name
+          throw plain
+        }
+      })
     }
   ]
 })
@@ -2089,13 +2196,38 @@ const validRoomNumber = fc.string({
   maxLength: 10
 })
 
+const roomKeyDriver =
+  (
+    keys: { roomKey: typeof roomKey; parseRoomKey: typeof parseRoomKey } = { roomKey, parseRoomKey }
+  ) =>
+  (
+    { house, roomNumber }: { house: HouseIdentifier; roomNumber: string },
+    observe: (checkpoint: string, value: unknown) => void
+  ) => {
+    // The key a link writes (`?room=orange-208`) is built here, not by roomKey, so a
+    // roomKey and a parseRoomKey wrong in matching ways can't cover for each other.
+    try {
+      observe('key', keys.roomKey(house, roomNumber))
+      observe('parsed', keys.parseRoomKey(`${house}-${roomNumber}`))
+    } catch (error) {
+      observe('error', String(error))
+    }
+  }
+
+// Both halves wrong the same way: the key gets a second hyphen and the parse drops it.
+const DOUBLED_SEPARATOR = {
+  roomKey: (house: HouseIdentifier, roomNumber: string) => `${house}--${roomNumber}`,
+  parseRoomKey: (key: string) => parseRoomKey(key.replace('--', '-'))
+}
+
 const KEY_LAW = 'room key round trip'
 oracleProperty({
   id: 'rooms.room-key',
   law: {
     statement:
-      'For every house and every valid room number (/^[\\dA-Za-z-]{1,10}$/), parseRoomKey(roomKey(house, roomNumber)) gives back { house, roomNumber }.',
-    authority: 'lib/rooms.ts:66-81; docs/rooms.md, "The move-in form" (`?room=orange-208`).',
+      'For every house and every valid room number (/^[\\dA-Za-z-]{1,10}$/), roomKey(house, roomNumber) is the house, a hyphen and the room number (`orange-208`), and parseRoomKey of that string gives back { house, roomNumber }.',
+    authority:
+      'lib/rooms.ts:66-81 ("A room across the houses, as `orange-208`", "how a room\'s link names it (`?room=orange-208`)"); docs/rooms.md, "The move-in form" (`?room=orange-208`).',
     limits: 'Room numbers outside the valid pattern are judged only by (no throw).'
   },
   owns: ['lib/rooms.ts#roomKey', 'lib/rooms.ts#parseRoomKey'],
@@ -2118,22 +2250,24 @@ oracleProperty({
       }
     ]
   },
-  model: ({ house, roomNumber }) => ({ house, roomNumber }),
+  model: ({ house, roomNumber }) => ({
+    key: `${house}-${roomNumber}`,
+    parsed: { house, roomNumber }
+  }),
   reached: ({ roomNumber }) => (roomNumber.includes('-') ? ['room number with a hyphen'] : []),
-  driver: ({ house, roomNumber }, observe) => {
-    try {
-      observe('parsed', parseRoomKey(roomKey(house, roomNumber)))
-    } catch (error) {
-      observe('error', String(error))
-    }
+  driver: roomKeyDriver(),
+  check: (_plan, trace, expected) => {
+    const error = valueAt(trace, 'error')
+    if (error !== undefined) return violation('error', `threw: ${JSON.stringify(error)}`, KEY_LAW)
+    return (
+      differs(
+        'key',
+        KEY_LAW,
+        { key: valueAt(trace, 'key'), parsed: valueAt(trace, 'parsed') },
+        expected
+      ) ?? pass
+    )
   },
-  check: (_plan, trace, expected) =>
-    differs(
-      'parsed',
-      KEY_LAW,
-      valueAt(trace, 'parsed') ?? `threw: ${JSON.stringify(valueAt(trace, 'error'))}`,
-      expected
-    ) ?? pass,
   calibrations: [
     {
       name: 'the room number split at its last hyphen',
@@ -2151,6 +2285,12 @@ oracleProperty({
             }
           }
         })
+    },
+    {
+      name: 'a doubled separator that the parse drops',
+      law: KEY_LAW,
+      history: { constructed: 'room number with a hyphen' },
+      driver: roomKeyDriver(DOUBLED_SEPARATOR)
     }
   ]
 })
@@ -2639,18 +2779,34 @@ const isRoomKey = (key: string) =>
   )
 
 const NO_THROW_LAW = 'no throw'
-function noThrowDriver(plan: AnyInputs, observe: (checkpoint: string, value: unknown) => void) {
+function noThrowDriver(
+  plan: AnyInputs,
+  observe: (checkpoint: string, value: unknown) => void,
+  options: { toRoomOptions: (rooms: RoomsByHouse, houses: HouseIdentifier[]) => unknown } = {
+    toRoomOptions
+  }
+) {
   const attempt = (name: string, call: () => unknown) => {
     try {
       const value = call()
-      observe(name, name === 'parseRoomKey' ? (value === null ? 'null' : 'key') : 'returned')
+      // undefined is no value: an early bare `return` throws nothing but returns nothing.
+      observe(
+        name,
+        value === undefined
+          ? 'returned undefined'
+          : name === 'parseRoomKey'
+            ? value === null
+              ? 'null'
+              : 'key'
+            : 'returned'
+      )
     } catch (error) {
       observe(name, `threw: ${String(error)}`)
     }
   }
   attempt('validateRooms', () => validateRooms(plan.parsed))
   attempt('toRoomAvailability', () => toRoomAvailability(plan.listed, plan.today))
-  attempt('toRoomOptions', () => toRoomOptions(plan.rooms, plan.houses))
+  attempt('toRoomOptions', () => options.toRoomOptions(plan.rooms, plan.houses))
   attempt('roomKey', () => roomKey(plan.house, plan.roomNumber))
   attempt('parseRoomKey', () => parseRoomKey(plan.key))
 }
@@ -2735,6 +2891,15 @@ oracleProperty({
         noThrowDriver(plan, (checkpoint, value) =>
           observe(checkpoint, checkpoint === 'validateRooms' ? 'threw: Error: bad row' : value)
         )
+      }
+    },
+    {
+      // An early `return` with no value: no exception, and no options either.
+      name: 'toRoomOptions returning undefined',
+      law: NO_THROW_LAW,
+      history: { constructed: 'no room key' },
+      driver: (plan, observe) => {
+        noThrowDriver(plan, observe, { toRoomOptions: () => undefined })
       }
     },
     {

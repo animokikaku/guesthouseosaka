@@ -89,9 +89,14 @@ export function negotiateLocale(
   return routing.locales.find((locale) => locale === best) ?? routing.defaultLocale
 }
 
-/** `/studio` and its deep links, which `resolveStudioRedirect` sends to the hosted Studio. */
+/**
+ * `/studio` and its deep links, which `resolveStudioRedirect` sends to the
+ * hosted Studio, extra leading slashes included: TanStack Start sends
+ * `//studio` to `/studio` itself, so collapsing them elsewhere must not make a
+ * second hop.
+ */
 function isStudioPath(pathname: string) {
-  return pathname === '/studio' || pathname.startsWith('/studio/')
+  return /^\/+studio(?:\/|$)/.test(pathname)
 }
 
 /**
@@ -127,16 +132,17 @@ export interface RoutingRedirect {
 }
 
 /**
- * Where a request must go before routing, in one hop: trailing slashes go, an
- * old or wrong-case locale prefix becomes its lowercase locale, a renamed or
- * removed page becomes its current one, and an unprefixed path goes to the
- * visitor's language. `undefined` lets the request through, and leaves
- * `/studio` paths, trailing slashes included, to `resolveStudioRedirect`.
+ * Where a request must go before routing, in one hop: trailing slashes go,
+ * repeated slashes collapse (the router would redirect them again), an old or
+ * wrong-case locale prefix becomes its lowercase locale, a renamed or removed
+ * page becomes its current one, and an unprefixed path goes to the visitor's
+ * language. `undefined` lets the request through, and leaves `/studio` paths,
+ * trailing slashes included, to `resolveStudioRedirect`.
  */
 export function resolveRedirect(request: RoutingRequest): RoutingRedirect | undefined {
   const { pathname, search } = request
   if (isStudioPath(pathname)) return undefined
-  const path = pathname.replace(/\/+$/, '') || '/'
+  const path = pathname.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
   const [, prefix = '', ...segments] = path.split('/')
   const lowercase = prefix.toLowerCase()
   const locale =
@@ -147,9 +153,9 @@ export function resolveRedirect(request: RoutingRequest): RoutingRedirect | unde
   if (locale) {
     destination = `/${localeToPrefix(locale)}${currentPage(segments.map((segment) => `/${segment}`).join(''))}`
   } else if (isUnlocalized(path)) {
-    // Only the trailing slashes go, unless that leaves `//host` or `/\host`,
-    // which a browser would follow to another site.
-    if (/^\/[/\\]/.test(path)) return undefined
+    // Only the slashes change, unless the result reads as `/\host`, or as
+    // `//host` once a browser drops tabs and newlines: it would leave the site.
+    if (/^\/[\t\n\r]*[/\\]/.test(path)) return undefined
     destination = path
   } else {
     const visitorLocale = negotiateLocale(request.acceptLanguage, request.cookieLocale)
@@ -178,13 +184,13 @@ export interface StudioRequest {
 /**
  * Sends `/studio` to the hosted Studio editing this build's dataset. The
  * Studio is served from its host's root, so the embedded Studio's deep links
- * (`/studio/structure/faq`) carry over without the prefix. Trailing slashes go
- * in the same hop. Robots are kept out (see `lib/robots.ts`). `undefined` for
- * any other path.
+ * (`/studio/structure/faq`) carry over without the prefix. Extra leading and
+ * trailing slashes go in the same hop. Robots are kept out (see
+ * `lib/robots.ts`). `undefined` for any other path.
  */
 export function resolveStudioRedirect(request: StudioRequest): RoutingRedirect | undefined {
   const { pathname, search, origin, dataset } = request
-  const path = pathname.replace(/\/+$/, '')
+  const path = pathname.replace(/^\/+/, '/').replace(/\/+$/, '')
   if (!isStudioPath(path)) return undefined
   const studio = new URL(`https://${SANITY_STUDIO_HOSTS[dataset]}.sanity.studio`)
   // Set rather than resolved against the host, so `/studio//evil.com` stays on it.

@@ -19,15 +19,16 @@ export interface ParsedRoom extends Omit<Room, 'status'> {
 }
 
 // Both languages, as `normalizeStatus` reads them: folded, lowercased and without whitespace.
-const STATUSES: Record<string, RoomStatus> = {
-  空室: 'available',
-  空室予定: 'upcoming',
-  入居中: 'occupied',
-  available: 'available',
-  vacancy: 'available',
-  availablesoon: 'upcoming',
-  'n/a': 'occupied'
-}
+// A Map, so a label such as `constructor` finds nothing an object inherits.
+const STATUSES = new Map<string, RoomStatus>([
+  ['空室', 'available'],
+  ['空室予定', 'upcoming'],
+  ['入居中', 'occupied'],
+  ['available', 'available'],
+  ['vacancy', 'available'],
+  ['availablesoon', 'upcoming'],
+  ['n/a', 'occupied']
+])
 
 // The columns read, and a word their headers contain once whitespace is removed
 // (listings order `管理費` and `共益費` differently).
@@ -59,7 +60,7 @@ function childrenNamed(element: HTMLElement, tagName: string): HTMLElement[] {
  * Whitespace and line breaks inside a label don't count (`空室 予定`, `Available  Soon`).
  */
 export function normalizeStatus(label: string): RoomStatus | null {
-  return STATUSES[label.normalize('NFKC').replace(/\s/g, '').toLowerCase()] ?? null
+  return STATUSES.get(label.normalize('NFKC').replace(/\s/g, '').toLowerCase()) ?? null
 }
 
 /** `2026/11/27`, `2026-11-27`, `2026年11月27日` or `20261127` as `2026-11-27`; null for anything else or an impossible date. */

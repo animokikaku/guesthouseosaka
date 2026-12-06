@@ -13,7 +13,9 @@ const redirects = [
   ['/en/banana', '/en'],
   ['/ja/melon/gallery', '/ja'],
   ['/en/blog', '/en'],
-  ['/en/reservation', '/en/contact']
+  ['/en/reservation', '/en/contact'],
+  // The router collapses repeated slashes, so the one redirect does it too.
+  ['/JP//orange-house/', '/ja/orange']
 ] as const
 
 test.describe('legacy URLs', () => {
