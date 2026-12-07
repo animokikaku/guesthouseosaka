@@ -1,12 +1,11 @@
-import type { ContactForm } from '@/components/forms/contact-form'
-import type { MoveInForm } from '@/components/forms/move-in-form'
-import type { TourForm } from '@/components/forms/tour-form'
-import { LegalNoticeProvider } from '@/components/legal-notice-context'
+import { ContactForm } from '@/components/forms/contact-form'
+import type { ContactFormProps } from '@/components/forms/use-contact-form'
+import { LegalNoticeContext } from '@/components/legal-notice-dialog'
 import { Toaster } from '@/components/ui/toast'
-import type { ContactFormConfig } from '@/lib/types/components'
-import type { HouseTitles } from '@/lib/types'
+import type { ContactFormConfig, HouseTitles } from '@/lib/types'
 import { fireEvent, render, screen } from '@testing-library/react'
-import type { ComponentProps } from 'react'
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
 /**
  * Shared by the contact form suites, which are split so they run in parallel:
@@ -43,25 +42,13 @@ export const account = {
   phone: ''
 }
 
-type Form = typeof ContactForm | typeof MoveInForm | typeof TourForm
-
-export function renderForm(Form: Form) {
-  return render(
-    <LegalNoticeProvider data={null}>
-      <Form title="Contact us" description={null} fields={fields} houseTitles={houseTitles} />
-      <Toaster />
-    </LegalNoticeProvider>
-  )
-}
-
-/** The move-in form with the rooms it offers, and the room a house page's link asked for. */
-export function renderMoveInForm(
-  props: Pick<ComponentProps<typeof MoveInForm>, 'rooms' | 'room'>,
-  Form: typeof MoveInForm
+/** A form as its page renders it, with what the page's address asked for. */
+export function renderForm(
+  props: DistributiveOmit<ContactFormProps, keyof ContactFormConfig | 'houseTitles'>
 ) {
   return render(
-    <LegalNoticeProvider data={null}>
-      <Form
+    <LegalNoticeContext value={null}>
+      <ContactForm
         title="Contact us"
         description={null}
         fields={fields}
@@ -69,7 +56,7 @@ export function renderMoveInForm(
         {...props}
       />
       <Toaster />
-    </LegalNoticeProvider>
+    </LegalNoticeContext>
   )
 }
 
@@ -106,6 +93,7 @@ export function submit() {
 
 /** Submits past the browser's own `required` checks, so the form's validation runs. */
 export function submitIncomplete() {
-  document.querySelector('form')!.noValidate = true
+  const form = document.querySelector('form')
+  if (form) form.noValidate = true
   submit()
 }

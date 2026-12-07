@@ -10,9 +10,9 @@ const keys = ['kitchen', 'bedroom', 'garden']
 /** Renders the hook on a URL; `navigate` moves the address bar as the route's would. */
 function renderUrlState(photo?: string) {
   const { history } = routerState
-  history.location = { search: photo ? `?photo=${photo}` : '', state: {} }
+  history.location = { search: photo === undefined ? '' : `?photo=${photo}`, state: {} }
   const navigate = vi.fn<PhotoNavigate>((next, { state }) => {
-    history.location = { search: next ? `?photo=${next}` : '', state: { ...state } }
+    history.location = { search: next === undefined ? '' : `?photo=${next}`, state: { ...state } }
   })
   const { result, rerender } = renderHook(
     (props) => useLightboxUrlState({ photo, keys: props.keys, navigate }),

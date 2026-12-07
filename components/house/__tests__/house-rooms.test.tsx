@@ -8,7 +8,11 @@ function room(roomNumber: string, availableFrom: string | null, price: number | 
   return { roomNumber, availableFrom, price } satisfies ListedRoom
 }
 
-function renderRooms(rooms: Partial<RoomAvailability>, note?: string | null, pricesFrom = false) {
+function renderRooms(
+  rooms: Partial<RoomAvailability>,
+  note: string | null = null,
+  pricesFrom = false
+) {
   return render(
     <HouseRooms
       house="orange"
@@ -78,7 +82,9 @@ describe('HouseRooms', () => {
   })
 
   it('gives the year only for a date in another year', () => {
-    renderRooms({ upcoming: [room('204', '2026-12-22'), room('309', '2027-02-01')] })
+    renderRooms({
+      upcoming: [room('204', '2026-12-22'), room('309', '2027-02-01')]
+    })
 
     expect(items().map(([, when]) => when)).toEqual(['Dec 22', 'Feb 1, 2027'])
   })

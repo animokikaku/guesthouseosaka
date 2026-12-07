@@ -76,7 +76,7 @@ export function negotiateLocale(
   cookieLocale: string | undefined
 ): Locale {
   const remembered = routing.locales.find((locale) => locale === cookieLocale)
-  if (remembered) return remembered
+  if (remembered !== undefined) return remembered
 
   // A tag the header got wrong would make the matcher throw, so only valid ones go in.
   const requested = new Negotiator({ headers: { 'accept-language': acceptLanguage ?? '' } })
@@ -97,7 +97,8 @@ export function negotiateLocale(
  * redirect them itself, a second hop) and no trailing slash.
  */
 function canonicalPath(pathname: string) {
-  return pathname.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
+  const path = pathname.replace(/\/+/g, '/').replace(/\/$/, '')
+  return path === '' ? '/' : path
 }
 
 /**
@@ -149,7 +150,7 @@ export function resolveRedirect(request: RoutingRequest): RoutingRedirect | unde
   const [, prefix = ''] = path.split('/', 2)
   const lowercase = prefix.toLowerCase()
   const locale = prefixToLocale(lowercase) ?? OLD_PREFIXES.get(lowercase)
-  if (!locale && !isUnlocalized(path)) {
+  if (locale === undefined && !isUnlocalized(path)) {
     const visitorLocale = negotiateLocale(request.acceptLanguage, request.cookieLocale)
     return {
       location: `/${localeToPrefix(visitorLocale)}${currentPage(path === '/' ? '' : path)}${search}`,
@@ -158,9 +159,10 @@ export function resolveRedirect(request: RoutingRequest): RoutingRedirect | unde
     }
   }
   // An endpoint or a file keeps its path; under a locale, the page is looked up.
-  const destination = locale
-    ? `/${localeToPrefix(locale)}${currentPage(path.slice(prefix.length + 1))}`
-    : path
+  const destination =
+    locale !== undefined
+      ? `/${localeToPrefix(locale)}${currentPage(path.slice(prefix.length + 1))}`
+      : path
   return destination === pathname
     ? undefined
     : { location: destination + search, status: 308, headers: {} }

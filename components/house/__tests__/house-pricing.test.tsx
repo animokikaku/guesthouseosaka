@@ -1,4 +1,4 @@
-import type { PricingRowData } from '@/lib/types/components'
+import type { House } from '@/components/house/house-section'
 import { render, screen, within } from '@testing-library/react'
 import { HousePricing } from '../house-pricing'
 
@@ -7,20 +7,28 @@ function row(
   label: string,
   entries: string[] = [],
   listItem?: 'bullet' | 'number'
-): PricingRowData {
+): NonNullable<House['pricing']>[number] {
   return {
     _key: label,
     label,
-    content: entries.length
-      ? entries.map((text, index) => ({
-          _type: 'block' as const,
-          _key: `${label}-${index}`,
-          style: 'normal',
-          ...(listItem ? { listItem, level: 1 } : {}),
-          children: [{ _type: 'span' as const, _key: `${label}-${index}-span`, text, marks: [] }],
-          markDefs: []
-        }))
-      : null
+    content:
+      entries.length > 0
+        ? entries.map((text, index) => ({
+            _type: 'block' as const,
+            _key: `${label}-${index}`,
+            style: 'normal',
+            ...(listItem === undefined ? {} : { listItem, level: 1 }),
+            children: [
+              {
+                _type: 'span' as const,
+                _key: `${label}-${index}-span`,
+                text,
+                marks: []
+              }
+            ],
+            markDefs: []
+          }))
+        : null
   }
 }
 

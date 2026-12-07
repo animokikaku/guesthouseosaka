@@ -1,158 +1,109 @@
-import { useHouseDocument } from '@/components/house/house-context'
-import { HouseSectionContent, HouseSectionHeading } from '@/components/house/house-section'
+import { HouseSection, type House } from '@/components/house/house-section'
+import { OptimisticArray } from '@/components/optimistic-array'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ResponsiveModal } from '@/components/ui/responsive-modal'
 import { Icon } from '@/lib/icons'
-import { OptimisticArray } from '@/components/optimistic-array'
-import type { AmenityCategoryData, AmenityItemData } from '@/lib/types/components'
 import { cn } from '@/lib/utils'
 import { stegaClean } from '@sanity/client/stega'
-import { useTranslations } from 'use-intl'
 import { createDataAttribute } from '@sanity/visual-editing/create-data-attribute'
-import type { DataAttributeFn } from '@/lib/types/stega'
+import { useTranslations } from 'use-intl'
 
-interface HouseAmenitiesProps {
-  amenityCategories: AmenityCategoryData[]
-  featuredAmenities: AmenityItemData[]
+type Amenity = NonNullable<House['featuredAmenities']>[number]
+type Category = NonNullable<House['amenityCategories']>[number]
+type Props = {
+  house: Pick<House, '_id' | '_type' | 'amenityCategories' | 'featuredAmenities'>
 }
 
-/** Badge text per amenity note; `note` is stega-cleaned by `toAmenityItem`. */
-type NoteLabels = Record<NonNullable<AmenityItemData['note']>, string>
-
-interface AmenitiesDialogProps {
-  amenityCategories: AmenityCategoryData[]
-  noteLabels: NoteLabels
-  trigger: React.ReactElement
-  title: string
-  dataAttribute?: DataAttributeFn
-}
-
-interface AmenityItemProps extends React.HTMLAttributes<HTMLDivElement> {
-  amenity: AmenityItemData
-  noteLabel?: string
-  'data-sanity'?: string
-}
-
-function AmenityItem({ amenity, noteLabel, className, ...props }: AmenityItemProps) {
-  return (
-    <div className={cn('flex items-center gap-3 py-2', className)} {...props}>
-      <div className="text-muted-foreground size-5 shrink-0">
-        <Icon name={amenity.icon} className="size-5" />
-      </div>
-      <div className="flex-1">
-        <span className="text-foreground">{amenity.label}</span>
-        {noteLabel && (
-          <Badge variant="outline" className="ml-2 text-xs">
-            {noteLabel}
-          </Badge>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function AmenitiesDialog({
-  noteLabels,
-  trigger,
-  title,
-  amenityCategories,
-  dataAttribute
-}: AmenitiesDialogProps) {
-  if (amenityCategories.length === 0) return null
-
-  return (
-    <ResponsiveModal trigger={trigger} title={title}>
-      <div className="space-y-8">
-        {amenityCategories.map((cat) => (
-          <div
-            key={cat._key}
-            data-sanity={dataAttribute?.(`amenityCategories[_key=="${cat._key}"].items`)}
-          >
-            <h3 className="text-foreground mb-4 text-lg font-semibold">{cat.label}</h3>
-            <div className="grid grid-cols-1 gap-2">
-              {cat.items.map((amenity) => (
-                <AmenityItem
-                  key={amenity._key}
-                  amenity={{
-                    ...amenity,
-                    label: amenity.label ? stegaClean(amenity.label) : null
-                  }}
-                  noteLabel={amenity.note ? noteLabels[amenity.note] : undefined}
-                  data-sanity={dataAttribute?.(
-                    `amenityCategories[_key=="${cat._key}"].items[_key=="${amenity._key}"]`
-                  )}
-                />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </ResponsiveModal>
-  )
-}
-
-export function HouseAmenities(props: HouseAmenitiesProps) {
-  const { id } = useHouseDocument()
-
+/** The featured amenities, and every amenity by category in a dialog. */
+export function HouseAmenities({ house }: Props) {
   return (
     <OptimisticArray
-      documentId={id}
-      value={props.amenityCategories}
-      select={(document: { amenityCategories?: AmenityCategoryData[] }) =>
-        document.amenityCategories
-      }
+      documentId={house._id}
+      value={house.amenityCategories}
+      select={(document: { amenityCategories?: Category[] }) => document.amenityCategories}
     >
-      {(amenityCategories) => (
-        <HouseAmenitiesBody {...props} amenityCategories={amenityCategories ?? []} />
-      )}
+      {(categories) => <Amenities house={house} categories={categories ?? []} />}
     </OptimisticArray>
   )
 }
 
-function HouseAmenitiesBody({ amenityCategories, featuredAmenities }: HouseAmenitiesProps) {
-  const { id, type } = useHouseDocument()
+function Amenities({ house, categories }: Props & { categories: Category[] }) {
   const t = useTranslations('HouseAmenities')
-
-  const dataAttribute = createDataAttribute({ id, type })
-
-  const noteLabels: NoteLabels = {
-    private: t('notes.private'),
-    shared: t('notes.shared'),
-    coin: t('notes.coin')
-  }
-
-  const totalAmenitiesCount = amenityCategories.reduce((sum, cat) => sum + cat.items.length, 0)
+  const field = createDataAttribute({ id: house._id, type: house._type })
+  const count = categories.reduce((sum, category) => sum + category.items.length, 0)
 
   return (
-    <section id="amenities" aria-labelledby="amenities-title">
-      <HouseSectionHeading id="amenities-title">{t('heading')}</HouseSectionHeading>
-      <HouseSectionContent>
+    <HouseSection id="amenities" title={t('heading')}>
+      <div className="space-y-6">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {featuredAmenities.map((amenity, index) => (
+          {house.featuredAmenities?.map((amenity, index) => (
             <AmenityItem
               key={amenity._key}
               amenity={amenity}
               className={index >= 5 ? 'hidden md:flex' : undefined}
-              noteLabel={amenity.note ? noteLabels[amenity.note] : undefined}
             />
           ))}
         </div>
+        {categories.length > 0 && (
+          <ResponsiveModal
+            title={t('heading')}
+            trigger={<Button variant="outline">{t('show_all', { count: `${count}` })}</Button>}
+          >
+            <div className="space-y-8">
+              {categories.map(({ _key, category, items }) => (
+                <div key={_key} data-sanity={field(`amenityCategories[_key=="${_key}"].items`)}>
+                  <h3 className="text-foreground mb-4 text-lg font-semibold">{category.label}</h3>
+                  <div className="grid grid-cols-1 gap-2">
+                    {items.map((amenity) => (
+                      <AmenityItem
+                        key={amenity._key}
+                        // The item carries its own data-sanity, so the label's would overlap it.
+                        amenity={{
+                          ...amenity,
+                          label: stegaClean(amenity.label)
+                        }}
+                        data-sanity={field(
+                          `amenityCategories[_key=="${_key}"].items[_key=="${amenity._key}"]`
+                        )}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </ResponsiveModal>
+        )}
+      </div>
+    </HouseSection>
+  )
+}
 
-        <AmenitiesDialog
-          title={t('heading')}
-          amenityCategories={amenityCategories}
-          noteLabels={noteLabels}
-          dataAttribute={dataAttribute}
-          trigger={
-            <Button variant="outline">
-              {t('show_all', {
-                count: `${totalAmenitiesCount}`
-              })}
-            </Button>
-          }
-        />
-      </HouseSectionContent>
-    </section>
+function AmenityItem({
+  amenity: { icon, label, note },
+  className,
+  ...props
+}: {
+  amenity: Amenity
+  className?: string
+  'data-sanity'?: string
+}) {
+  const t = useTranslations('HouseAmenities.notes')
+
+  return (
+    <div className={cn('flex items-center gap-3 py-2', className)} {...props}>
+      <div className="text-muted-foreground size-5 shrink-0">
+        <Icon name={icon} className="size-5" />
+      </div>
+      <div className="flex-1">
+        <span className="text-foreground">{label}</span>
+        {note !== null && (
+          // Draft mode tags the note with its source, which would break the lookup.
+          <Badge variant="outline" className="ml-2 text-xs">
+            {t(stegaClean(note))}
+          </Badge>
+        )}
+      </div>
+    </div>
   )
 }

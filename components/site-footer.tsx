@@ -4,18 +4,10 @@ import type { SettingsQueryResult } from '@/sanity.types'
 import { createDataAttribute } from '@sanity/visual-editing/create-data-attribute'
 import { stegaClean } from '@sanity/client/stega'
 
-type SiteFooterProps = {
-  settings: NonNullable<SettingsQueryResult>
-  year: number
-}
-
 type Settings = NonNullable<SettingsQueryResult>
 
-export function SiteFooter({ settings, year }: SiteFooterProps) {
-  const dataAttribute = createDataAttribute({
-    id: settings._id,
-    type: settings._type
-  })
+export function SiteFooter({ settings, year }: { settings: Settings; year: number }) {
+  const dataAttribute = createDataAttribute({ id: settings._id, type: settings._type })
 
   return (
     <footer
@@ -42,14 +34,19 @@ export function SiteFooter({ settings, year }: SiteFooterProps) {
               select={(document: Settings) => document.socialLinks}
             >
               {(links) =>
-                links?.map((link) => (
-                  <SocialLink
-                    key={link._key}
-                    href={link.url}
-                    icon={link.icon}
-                    label={link.label}
-                    data-sanity={dataAttribute(`socialLinks[_key=="${link._key}"]`)}
-                  />
+                links?.map(({ _key, url, icon, label }) => (
+                  <a
+                    key={_key}
+                    className="text-muted-foreground hover:text-foreground"
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={stegaClean(label)}
+                    data-sanity={dataAttribute(`socialLinks[_key=="${_key}"]`)}
+                  >
+                    {/* The anchor owns the accessible name, so the mark is decorative here. */}
+                    <BrandIcon name={icon} aria-hidden="true" className="size-5" />
+                  </a>
                 ))
               }
             </OptimisticArray>
@@ -57,33 +54,5 @@ export function SiteFooter({ settings, year }: SiteFooterProps) {
         </div>
       </div>
     </footer>
-  )
-}
-
-function SocialLink({
-  href,
-  icon,
-  label,
-  'data-sanity': dataSanity,
-  ...props
-}: {
-  href: string
-  icon: string
-  label: string
-  'data-sanity'?: string
-} & React.HTMLAttributes<HTMLAnchorElement>) {
-  return (
-    <a
-      className="text-muted-foreground hover:text-foreground"
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={stegaClean(label)}
-      data-sanity={dataSanity}
-      {...props}
-    >
-      {/* The anchor owns the accessible name, so the mark is decorative here. */}
-      <BrandIcon name={icon} aria-hidden="true" className="size-5" />
-    </a>
   )
 }

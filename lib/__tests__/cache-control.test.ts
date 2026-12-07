@@ -22,7 +22,7 @@ describe('cacheHeaders', () => {
     expect(cacheHeaders(false)).not.toHaveProperty('Vary')
   })
 
-  // A page's tags come from its loaders (see `setCacheHeaders`).
+  // A page's tags come from its loaders (see `cacheable` in sanity/lib/loaders.functions.ts).
   it('leaves the tags out when given none', () => {
     expect(cacheHeaders(false)).not.toHaveProperty('Cache-Tag')
   })

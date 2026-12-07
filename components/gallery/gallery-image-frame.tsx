@@ -1,10 +1,10 @@
-import type { GalleryImageProps } from '@/lib/gallery-image'
 import { SanityImage } from '@/components/sanity-image'
+import type { GalleryImageProps } from '@/lib/gallery-image'
 import { cn } from '@/lib/utils'
 import type { ComponentPropsWithoutRef } from 'react'
 
 type GalleryImageFrameProps = ComponentPropsWithoutRef<'div'> & {
-  sizes?: string
+  sizes: string
   imageProps: GalleryImageProps
 }
 
@@ -15,9 +15,6 @@ export function GalleryImageFrame({
   children,
   ...divProps
 }: GalleryImageFrameProps) {
-  // `fill` sizes the image from its container, so the intrinsic dimensions are dropped.
-  const { alt, height: _height, width: _width, ...restImageProps } = imageProps
-
   return (
     <div
       data-slot="gallery-image-frame"
@@ -30,12 +27,11 @@ export function GalleryImageFrame({
       >
         <SanityImage
           fill
-          alt={alt}
           className="object-cover transition-opacity duration-300 pointer-fine:group-hover:opacity-90"
           sizes={sizes}
-          {...restImageProps}
+          {...imageProps}
         />
-        <GalleryImageCaption alt={alt} />
+        <GalleryImageCaption alt={imageProps.alt} />
       </div>
       {children}
     </div>
@@ -47,7 +43,7 @@ export function GalleryImageFrame({
  * focusable group, focused. Hidden from assistive tech, which reads the alt.
  */
 export function GalleryImageCaption({ alt }: { alt: string }) {
-  if (!alt) return null
+  if (alt === '') return null
 
   return (
     <div

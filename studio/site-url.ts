@@ -7,5 +7,5 @@ import { env } from '@/lib/env'
  * `SANITY_STUDIO_PREVIEW_URL` overrides it.
  */
 export const siteUrl =
-  process.env.SANITY_STUDIO_PREVIEW_URL ||
+  process.env.SANITY_STUDIO_PREVIEW_URL ??
   (env.VITE_SANITY_DATASET === 'production' ? SITE_URL : 'http://localhost:3000')

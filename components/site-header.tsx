@@ -1,35 +1,16 @@
-import { Icons } from '@/components/icons'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { MainNav } from '@/components/main-nav'
 import { MobileNav } from '@/components/mobile-nav'
 import { ModeSwitcher } from '@/components/mode-switcher'
 import { buttonVariants } from '@/components/ui/button'
-import type { NavGroupItem, NavItems } from '@/lib/types'
+import type { HouseNavItem } from '@/lib/transforms/nav'
 import { cn } from '@/lib/utils'
 import { Link } from '@tanstack/react-router'
 import { useLocale, useTranslations } from 'use-intl'
 
-export function SiteHeader({ houseItems }: { houseItems: NavGroupItem[] }) {
+export function SiteHeader({ houses }: { houses: HouseNavItem[] }) {
   const t = useTranslations('SiteHeader')
   const locale = useLocale()
-
-  const navItems: NavItems = [
-    {
-      key: 'share-houses',
-      items: houseItems,
-      label: t('navigation.share_houses')
-    },
-    {
-      key: 'faq',
-      link: { to: '/$locale/faq', params: { locale } },
-      label: t('navigation.faq')
-    },
-    {
-      key: 'contact',
-      link: { to: '/$locale/contact', params: { locale } },
-      label: t('navigation.contact')
-    }
-  ]
 
   return (
     <header
@@ -43,22 +24,27 @@ export function SiteHeader({ houseItems }: { houseItems: NavGroupItem[] }) {
     >
       <div className="container-wrapper px-6">
         <div className="flex h-(--header-height) items-center gap-2 **:data-[slot=separator]:h-4!">
-          <MobileNav items={navItems} className="flex lg:hidden" />
+          <MobileNav houses={houses} className="flex lg:hidden" />
           <Link
             to="/$locale"
             params={{ locale }}
             className={cn(
-              buttonVariants({
-                variant: 'ghost',
-                size: 'icon'
-              }),
+              buttonVariants({ variant: 'ghost', size: 'icon' }),
               'hidden size-8 bg-transparent lg:flex'
             )}
           >
-            <Icons.logo aria-hidden="true" className="size-5" />
+            <svg aria-hidden="true" viewBox="0 0 256 256" className="size-5">
+              <path
+                d="M208 128 128 208M192 40 40 192"
+                fill="none"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeWidth="32"
+              />
+            </svg>
             <span className="sr-only">{t('logo_label')}</span>
           </Link>
-          <MainNav items={navItems} aria-label={t('navigation_label')} className="hidden lg:flex" />
+          <MainNav houses={houses} aria-label={t('navigation_label')} className="hidden lg:flex" />
           <div className="ml-auto flex items-center gap-2 md:flex-1 md:justify-end">
             <LanguageSwitcher />
             <ModeSwitcher />

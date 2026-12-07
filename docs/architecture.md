@@ -46,7 +46,7 @@ public/                # Static assets only
   (`/zh-cn`) into its locale code (`zh-CN`) and stringifies it back for links
 - Links are typed TanStack Router `Link`s: `to="/$locale/$house" params={{ locale, house }}`
 - Unknown houses and contact types throw `notFound()`, rendered inside the locale layout
-- The house gallery opens as a modal through route masking (`components/house/gallery-link.ts`):
+- The house gallery opens as a modal through route masking (`galleryLink` in `components/house/gallery-preview.tsx`):
   the address bar shows `/gallery`, and a reload or shared link opens the full page
 - Legacy redirects and locale detection for unprefixed paths live in `lib/redirects.ts`,
   applied by the request middleware in `app/start.ts`

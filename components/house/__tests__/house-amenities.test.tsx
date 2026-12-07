@@ -1,16 +1,17 @@
+import type { House } from '@/components/house/house-section'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { HouseAmenities } from '../house-amenities'
-import { HouseProvider } from '../house-context'
-import type { AmenityCategoryData, AmenityItemData } from '@/lib/types/components'
 
-// The component takes the flattened shape the GROQ query already produces, so
-// these build it directly rather than going through a Sanity document mock.
-function amenity(label: string, icon = 'wifi', note: AmenityItemData['note'] = null) {
-  return { _key: label, label, icon, note } satisfies AmenityItemData
+type Amenity = NonNullable<House['featuredAmenities']>[number]
+type Category = NonNullable<House['amenityCategories']>[number]
+
+// The component takes the shape the GROQ query produces, so these build it directly.
+function amenity(label: string, icon = 'wifi', note: Amenity['note'] = null): Amenity {
+  return { _key: label, label, icon, note }
 }
 
-function category(label: string, items: AmenityItemData[]) {
-  return { _key: label, _id: label, label, icon: null, items } satisfies AmenityCategoryData
+function category(label: string, items: Amenity[]): Category {
+  return { _key: label, category: { _id: label, label, icon: null }, items }
 }
 
 function numberedAmenities(count: number) {
@@ -18,13 +19,18 @@ function numberedAmenities(count: number) {
 }
 
 function renderAmenities(
-  featuredAmenities: AmenityItemData[],
-  amenityCategories: AmenityCategoryData[] = [category('Room', featuredAmenities)]
+  featuredAmenities: Amenity[],
+  amenityCategories: Category[] = [category('Room', featuredAmenities)]
 ) {
   return render(
-    <HouseProvider id="house-test" type="house" slug="orange">
-      <HouseAmenities amenityCategories={amenityCategories} featuredAmenities={featuredAmenities} />
-    </HouseProvider>
+    <HouseAmenities
+      house={{
+        _id: 'house-test',
+        _type: 'house',
+        amenityCategories,
+        featuredAmenities
+      }}
+    />
   )
 }
 

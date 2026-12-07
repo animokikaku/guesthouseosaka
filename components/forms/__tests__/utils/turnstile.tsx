@@ -41,7 +41,7 @@ export function Turnstile({
     if (held) held.push(onSuccess)
     else onSuccess(TURNSTILE_TOKEN)
     // Like the real widget, it answers once per mount.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [])
   return null
 }

@@ -36,7 +36,6 @@ export function Collection({ houses, rooms, roomsDataSanity, className }: Collec
   return (
     <ItemGroup className={cn('grid gap-8 md:grid-cols-3', className)}>
       {houses.map((house) => {
-        // A house whose rooms aren't known has no badge (see `getRoomAvailability`).
         const houseRooms = rooms?.[house.slug]
         return (
           <Item
@@ -47,7 +46,7 @@ export function Collection({ houses, rooms, roomsDataSanity, className }: Collec
             className="h-full flex-col items-start p-0"
           >
             <Link
-              aria-label={house.title ? stegaClean(house.title) : house.slug}
+              aria-label={stegaClean(house.title) ?? house.slug}
               to="/$locale/$house"
               params={{ locale, house: house.slug }}
               className="group ring-offset-background focus-visible:ring-ring/50 block w-full rounded-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -60,11 +59,7 @@ export function Collection({ houses, rooms, roomsDataSanity, className }: Collec
                     HOUSE_COLORS[house.slug].accent
                   )}
                 >
-                  {/* Lazy, not eager: the overlay is opacity-0 until hover, and
-                    the collection sits a full viewport below the hero — so
-                    eager loading cost three requests during the initial load
-                    for art nobody had asked to see. the browser starts these as
-                    the section scrolls into view, well ahead of any hover. */}
+                  {/* Lazy: hidden until hover, a viewport below the hero. */}
                   <Image
                     {...assets[house.slug].icon}
                     className="size-12 object-contain opacity-90 drop-shadow-lg"
@@ -73,13 +68,8 @@ export function Collection({ houses, rooms, roomsDataSanity, className }: Collec
               </ItemHeader>
             </Link>
             <ItemContent className="w-full">
-              {/*
-               * The badge follows the title on its line where a card has the
-               * width for it: one card across (a phone too narrow for both puts
-               * the badge under), and three across at their widest. Between the
-               * two, three narrow cards across, it goes under the title in every
-               * card, rather than only in those where it doesn't fit.
-               */}
+              {/* The badge follows the title where cards are wide enough, and
+                  goes under it in every card when three narrow ones sit across. */}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 md:flex-col md:items-start xl:flex-row xl:items-center">
                 <ItemTitle className="text-lg">{house.title}</ItemTitle>
                 {houseRooms && (
@@ -99,11 +89,7 @@ export function Collection({ houses, rooms, roomsDataSanity, className }: Collec
   )
 }
 
-type CollectionImageProps = {
-  image: House['image']
-}
-
-function CollectionImage({ image }: CollectionImageProps) {
+function CollectionImage({ image }: Pick<House, 'image'>) {
   const wide = toGalleryImageProps(image, { width: 800, height: 400 })
   const square = toGalleryImageProps(image, { width: 800, height: 800 })
   // A house without its photo yet (a draft) keeps the photo's space, so the cards' rows stay aligned.

@@ -1,5 +1,5 @@
 import { ContactNav } from '@/components/contact/contact-nav'
-import { LegalNoticeProvider } from '@/components/legal-notice-context'
+import { LegalNoticeContext } from '@/components/legal-notice-dialog'
 import { PageNav } from '@/components/page-nav'
 import { toContactNavItems } from '@/lib/transforms/nav'
 import { getLegalNotice } from '@/sanity/lib/loaders.functions'
@@ -23,9 +23,9 @@ function ContactFormLayout() {
       <PageNav id="tabs">
         <ContactNav items={toContactNavItems(contactTypes)} />
       </PageNav>
-      <LegalNoticeProvider data={legalNotice}>
+      <LegalNoticeContext value={legalNotice}>
         <Outlet />
-      </LegalNoticeProvider>
+      </LegalNoticeContext>
     </>
   )
 }

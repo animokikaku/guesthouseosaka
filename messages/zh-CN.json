@@ -1,19 +1,12 @@
 {
-  "FAQAccordion": {
+  "FAQ": {
     "floors_and_rooms": {
       "format": "<floorsTag>{floors}层楼</floorsTag>，共<roomsTag>{rooms}间房</roomsTag>。"
-    }
-  },
-  "FAQExtraCostsCards": {
-    "go_to_house": "前往{house}"
-  },
-  "FAQContactTable": {
+    },
     "from_overseas": "从海外拨打",
+    "go_to_house": "前往{house}",
     "house": "房屋",
     "within_japan": "在日本境内拨打"
-  },
-  "CategoryGrid": {
-    "photo_count": "{count, plural, other {#张照片}}"
   },
   "DraftModeIndicator": {
     "exit": "退出预览",
@@ -24,20 +17,14 @@
     "retry": "重试",
     "title": "出错了"
   },
-  "GalleryModal": {
+  "Gallery": {
+    "categories_label": "相册分类",
     "close": "关闭相册",
+    "content_label": "相册内容",
     "description": "浏览{title}的照片",
+    "open_image": "打开相册图片",
+    "photo_count": "{count, plural, other {#张照片}}",
     "title": "房屋相册"
-  },
-  "GalleryGridItem": {
-    "open_image": "打开相册图片"
-  },
-  "GalleryPage": {
-    "close": "关闭相册"
-  },
-  "GalleryPageContent": {
-    "gallery_content_label": "相册内容",
-    "gallery_title": "房屋相册"
   },
   "Lightbox": {
     "carousel": "轮播",
@@ -103,9 +90,6 @@
     "view_gallery": "显示所有照片",
     "view_gallery_count": "{count, plural, other {显示全部#张照片}}"
   },
-  "StickyCategoryNav": {
-    "gallery_categories_label": "相册分类"
-  },
   "LanguageSwitcher": {
     "aria_label": "选择语言"
   },
@@ -116,11 +100,7 @@
     "title_fallback": "隐私政策"
   },
   "MessageField": {
-    "character_counter": "{count} / {max} 字",
-    "optional_hint": "选填"
-  },
-  "MobileHeroImage": {
-    "view_gallery": "显示所有照片"
+    "character_counter": "{count} / {max} 字"
   },
   "MobileNav": {
     "home_label": "首页",
@@ -168,17 +148,14 @@
           "male": "男"
         }
       },
-      "phone": {
-        "optional": "（选填）"
-      },
+      "optional": "（选填）",
       "privacy_policy_agreement": "提交此表单即表示您同意<link>隐私政策</link>。",
       "rooms": {
         "label": "房间",
         "choose": "选择房间",
         "empty": "未找到房间。",
         "done": "完成",
-        "remove": "移除{room}",
-        "optional": "（选填）"
+        "remove": "移除{room}"
       },
       "stay_duration": {
         "options": {

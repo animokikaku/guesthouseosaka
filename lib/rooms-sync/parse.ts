@@ -12,11 +12,7 @@ export class ParseError extends Error {
 }
 
 /** A row as the page shows it, before `validateRooms` checks it. */
-export interface ParsedRoom extends Omit<Room, 'status'> {
-  status: RoomStatus | null
-  /** The status as written, for logging the ones `normalizeStatus` doesn't know. */
-  statusText: string
-}
+export type ParsedRoom = Omit<Room, 'status'> & { status: RoomStatus | null; statusText: string }
 
 // Both languages, as `normalizeStatus` reads them: folded, lowercased and without whitespace.
 // A Map, so a label such as `constructor` finds nothing an object inherits.
@@ -47,13 +43,12 @@ function cellLines(cell: HTMLElement): string[] {
     .normalize('NFKC')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
+    .filter((line) => line !== '')
 }
 
 /** The element's children with the given tag; nested tables keep their own rows and cells. */
-function childrenNamed(element: HTMLElement, tagName: string): HTMLElement[] {
-  return element.children.filter((child) => child.tagName === tagName)
-}
+const childrenNamed = (element: HTMLElement, tagName: string) =>
+  element.children.filter((child) => child.tagName === tagName)
 
 /**
  * Maps a Japanese or English status label to the shared enum, or null for one it doesn't know.
@@ -69,22 +64,17 @@ export function parseDate(text: string): string | null {
     /^(\d{4})[/.\-年](\d{1,2})[/.\-月](\d{1,2})日?$/.exec(text) ??
     /^(\d{4})(\d{2})(\d{2})$/.exec(text)
   if (!match) return null
-
   const [year, month, day] = match.slice(1).map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null
-  }
-  return date.toISOString().slice(0, 10)
+  // An impossible date (`2026/02/30`) rolls over into another, and `Date.UTC` reads a year below 100 as 19xx.
+  const exists =
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  return exists ? date.toISOString().slice(0, 10) : null
 }
 
 /** `¥56,000`, `[30,000]` or `30,000円` in yen; null for text such as `[実費]` (at cost). */
-function parseYen(text: string | undefined): number | null {
-  const match = text?.replace(/^\[(.*)\]$/, '$1').match(/^¥?\s*(\d[\d,]*)\s*円?$/)
+function parseYen(text = ''): number | null {
+  const match = /^¥?\s*(\d[\d,]*)\s*円?$/.exec(text.replace(/^\[(.*)\]$/, '$1'))
   return match ? Number(match[1].replaceAll(',', '')) : null
 }
 
@@ -93,7 +83,7 @@ function parseArea(text: string, unit: RegExp): number | null {
   return match ? Number(match[1]) : null
 }
 
-/** Every room in the listing's "all rooms" (全て) table, in page order. */
+/** Every room in the listing's "all rooms" (全て) table, in page order; throws when the layout isn't the expected one. */
 export function parseListing(html: string, propertyId: string): ParsedRoom[] {
   // The page repeats the vacant rooms in a second panel; only the first has them all.
   // A page cut off mid-table finds none: the parser drops a table left unclosed.
@@ -108,53 +98,71 @@ export function parseListing(html: string, propertyId: string): ParsedRoom[] {
     .flatMap((row) => childrenNamed(row, 'TH'))
     .map((cell) => cellLines(cell).join('').replace(/\s/g, ''))
   for (const [column, word] of HEADERS) {
-    if (!headers[column]?.includes(word)) {
-      throw new ParseError(`Column ${column} is "${headers[column]}", expected one with "${word}"`)
+    if (!(headers.at(column) ?? '').includes(word)) {
+      throw new ParseError(
+        `Column ${column} is "${headers.at(column)}", expected one with "${word}"`
+      )
     }
   }
 
-  const rooms: ParsedRoom[] = []
-  for (const row of rows) {
-    if (childrenNamed(row, 'TH').length > 0) continue
-
-    const cells = childrenNamed(row, 'TD')
-    if (cells.length <= COLUMNS.fees) {
-      throw new ParseError(`Row has ${cells.length} cells, expected more than ${COLUMNS.fees}`)
-    }
-
-    // The status cell holds the label and, for upcoming rooms, the date under it. A label
-    // broken over lines (`空室<br>予定`) is read whole: it's the most leading lines that name one.
-    const statusLines = cellLines(cells[COLUMNS.status])
-    let labelLines = 1
-    for (let count = 2; count <= statusLines.length; count++) {
-      if (normalizeStatus(statusLines.slice(0, count).join(' '))) labelLines = count
-    }
-    const statusText = statusLines.slice(0, labelLines).join(' ')
-    const dateText = statusLines[labelLines]
-    const area = cellLines(cells[COLUMNS.area]).join(' ')
-    const [rent, deposit] = cellLines(cells[COLUMNS.rent])
-    const [commonFee] = cellLines(cells[COLUMNS.fees])
-
-    rooms.push({
-      propertyId,
-      roomNumber: cellLines(cells[COLUMNS.roomNumber]).join(' '),
-      status: normalizeStatus(statusText),
-      statusText,
-      availableFrom: dateText ? parseDate(dateText) : null,
-      areaM2: parseArea(area, /m2|平米/),
-      areaTatami: parseArea(area, /畳|帖/),
-      rent: parseYen(rent),
-      deposit: parseYen(deposit),
-      commonFee: parseYen(commonFee)
+  return rows
+    .filter((row) => childrenNamed(row, 'TH').length === 0)
+    .map((row) => {
+      const cells = childrenNamed(row, 'TD').map(cellLines)
+      if (cells.length <= COLUMNS.fees) {
+        throw new ParseError(`Row has ${cells.length} cells, expected more than ${COLUMNS.fees}`)
+      }
+      // The status cell holds the label and, for upcoming rooms, the date under it. A label
+      // broken over lines (`空室<br>予定`) is read whole: it's the most leading lines that name one.
+      const statusLines = cells[COLUMNS.status]
+      const labelLines = Math.max(
+        1,
+        ...statusLines.map((_, i) =>
+          normalizeStatus(statusLines.slice(0, i + 1).join(' ')) === null ? 0 : i + 1
+        )
+      )
+      const statusText = statusLines.slice(0, labelLines).join(' ')
+      const dateText = statusLines.at(labelLines)
+      const area = cells[COLUMNS.area].join(' ')
+      const [rent, deposit] = cells[COLUMNS.rent]
+      return {
+        propertyId,
+        roomNumber: cells[COLUMNS.roomNumber].join(' '),
+        status: normalizeStatus(statusText),
+        statusText,
+        availableFrom: dateText === undefined ? null : parseDate(dateText),
+        areaM2: parseArea(area, /m2|平米/),
+        areaTatami: parseArea(area, /畳|帖/),
+        rent: parseYen(rent),
+        deposit: parseYen(deposit),
+        commonFee: parseYen(cells[COLUMNS.fees][0])
+      }
     })
-  }
-  return rooms
 }
 
 const MAX_YEN = 1_000_000
+type Amount = 'rent' | 'deposit' | 'commonFee' | 'areaM2' | 'areaTatami'
+// Each number's plausible range, and how a problem names it.
+const RANGES: [field: Amount, min: number, max: number, name: string][] = [
+  ['rent', 1000, MAX_YEN, 'rent %'],
+  ['deposit', 0, MAX_YEN, 'deposit %'],
+  ['commonFee', 0, MAX_YEN, 'common fee %'],
+  ['areaM2', 1, 200, 'area % m²'],
+  ['areaTatami', 1, 100, 'area % 畳']
+]
 
-function inRange(value: number | null, min: number, max: number) {
-  return value === null || (Number.isFinite(value) && value >= min && value <= max)
+/** A row's problems, but its status's, given the room numbers listed before it. */
+function problemsOf(room: Omit<Room, 'status'>, seen: Set<string>): string[] {
+  const checks: [failed: boolean, problem: string][] = [
+    [!ROOM_NUMBER.test(room.roomNumber), 'invalid room number'],
+    [seen.has(room.roomNumber), 'listed twice'],
+    ...RANGES.map(([field, min, max, name]): [boolean, string] => {
+      const value = room[field]
+      const inRange = value === null || (Number.isFinite(value) && value >= min && value <= max)
+      return [!inRange, `${name.replace('%', String(value))} out of range`]
+    })
+  ]
+  return checks.filter(([failed]) => failed).map(([, problem]) => problem)
 }
 
 /**
@@ -162,30 +170,15 @@ function inRange(value: number | null, min: number, max: number) {
  * the whole listing, so a layout change can't write half-read rooms.
  */
 export function validateRooms(parsed: ParsedRoom[]): { rooms: Room[]; problems: string[] } {
-  const problems: string[] = []
+  const problems = parsed.length === 0 ? ['No rooms found'] : []
   const rooms: Room[] = []
   const seen = new Set<string>()
-
-  if (parsed.length === 0) problems.push('No rooms found')
-
-  for (const { statusText, status, ...room } of parsed) {
-    const label = `Room "${room.roomNumber}"`
-    if (!ROOM_NUMBER.test(room.roomNumber)) problems.push(`${label}: invalid room number`)
-    if (seen.has(room.roomNumber)) problems.push(`${label}: listed twice`)
+  for (const { status, statusText, ...room } of parsed) {
+    const found = problemsOf(room, seen)
     seen.add(room.roomNumber)
-    if (!inRange(room.rent, 1000, MAX_YEN))
-      problems.push(`${label}: rent ${room.rent} out of range`)
-    if (!inRange(room.deposit, 0, MAX_YEN))
-      problems.push(`${label}: deposit ${room.deposit} out of range`)
-    if (!inRange(room.commonFee, 0, MAX_YEN))
-      problems.push(`${label}: common fee ${room.commonFee} out of range`)
-    if (!inRange(room.areaM2, 1, 200))
-      problems.push(`${label}: area ${room.areaM2} m² out of range`)
-    if (!inRange(room.areaTatami, 1, 100))
-      problems.push(`${label}: area ${room.areaTatami} 畳 out of range`)
-
-    if (status === null) problems.push(`${label}: unknown status "${statusText}"`)
+    if (status === null) found.push(`unknown status "${statusText}"`)
     else rooms.push({ ...room, status })
+    problems.push(...found.map((problem) => `Room "${room.roomNumber}": ${problem}`))
   }
   return { rooms, problems }
 }

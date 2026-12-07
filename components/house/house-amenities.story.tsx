@@ -1,60 +1,49 @@
 import { HouseAmenities } from '@/components/house/house-amenities'
-import { HouseProvider } from '@/components/house/house-context'
-import type { AmenityCategoryData, AmenityItemData } from '@/lib/types/components'
+import type { House } from '@/components/house/house-section'
 import messages from '@/messages/en.json'
 import { IntlProvider } from 'use-intl'
 
-const featuredAmenities = Array.from({ length: 10 }, (_, index) => ({
+type Amenity = NonNullable<House['featuredAmenities']>[number]
+
+const featuredAmenities = Array.from({ length: 10 }, (_, index): Amenity => ({
   _key: `featured-${index}`,
   label: `Amenity ${index + 1}`,
   icon: index % 2 === 0 ? 'wifi' : 'bed',
   note: index === 0 ? 'shared' : null
-})) satisfies AmenityItemData[]
+}))
 
-const amenityCategories = [
+const amenityCategories: House['amenityCategories'] = [
   {
     _key: 'internet',
-    _id: 'internet',
-    label: 'Internet',
-    icon: null,
+    category: { _id: 'internet', label: 'Internet', icon: null },
     items: [
       featuredAmenities[0],
-      {
-        _key: 'router',
-        label: 'Router',
-        icon: 'router',
-        note: 'shared'
-      }
+      { _key: 'router', label: 'Router', icon: 'router', note: 'shared' }
     ]
   },
   {
     _key: 'bedroom',
-    _id: 'bedroom',
-    label: 'Bedroom',
-    icon: null,
+    category: { _id: 'bedroom', label: 'Bedroom', icon: null },
     items: [
       featuredAmenities[1],
-      {
-        _key: 'linen',
-        label: 'Bed linen',
-        icon: 'bed',
-        note: 'private'
-      }
+      { _key: 'linen', label: 'Bed linen', icon: 'bed', note: 'private' }
     ]
   }
-] satisfies AmenityCategoryData[]
+]
 
 export function Populated() {
   return (
     <IntlProvider locale="en" messages={messages}>
-      <HouseProvider id="house-story" type="house" slug="orange">
-        <main className="mx-auto max-w-3xl p-6">
-          <HouseAmenities
-            amenityCategories={amenityCategories}
-            featuredAmenities={featuredAmenities}
-          />
-        </main>
-      </HouseProvider>
+      <main className="mx-auto max-w-3xl p-6">
+        <HouseAmenities
+          house={{
+            _id: 'house-story',
+            _type: 'house',
+            amenityCategories,
+            featuredAmenities
+          }}
+        />
+      </main>
     </IntlProvider>
   )
 }

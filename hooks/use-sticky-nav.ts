@@ -1,63 +1,44 @@
-import * as React from 'react'
-
-type UseStickyNavOptions = {
-  /** Array of section IDs to observe for active state */
-  sectionIds: string[]
-  /** Scroll container ref (required for IntersectionObserver root) */
-  scrollContainerRef: React.RefObject<HTMLElement | null>
-}
-
-type UseStickyNavReturn = {
-  /** Currently active section ID */
-  activeId: string | null
-}
+import { useEffect, useState, type RefObject } from 'react'
 
 /**
- * Scroll-spy for the gallery category nav: tracks which category section is in
- * view within the gallery's scroll container so the nav can highlight it.
+ * Scroll-spy for the gallery category nav: which of the `sectionIds` sections
+ * is in view within the scroll container, for the nav to highlight.
  */
 export function useStickyNav({
   sectionIds,
   scrollContainerRef
-}: UseStickyNavOptions): UseStickyNavReturn {
-  const [activeId, setActiveId] = React.useState<string | null>(null)
+}: {
+  sectionIds: string[]
+  scrollContainerRef: RefObject<HTMLElement | null>
+}) {
+  const [activeId, setActiveId] = useState<string | null>(null)
 
-  React.useEffect(() => {
-    const scrollContainer = scrollContainerRef.current
-    if (!scrollContainer || sectionIds.length === 0) return
+  useEffect(() => {
+    const root = scrollContainerRef.current
+    if (!root) return
 
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null)
-
-    if (elements.length === 0) return
-
-    // A callback only carries the sections whose state just changed, so the full
-    // picture has to be kept here — otherwise a section going out of view leaves
+    // A callback only carries the sections whose state just changed, so the
+    // full picture is kept here: otherwise a section going out of view leaves
     // the highlight on whichever one happened to be in that batch.
-    const isIntersecting = new Map<string, boolean>()
-
+    const inView = new Set<string>()
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          isIntersecting.set(entry.target.id, entry.isIntersecting)
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) inView.add(target.id)
+          else inView.delete(target.id)
         }
-
-        const active = sectionIds.find((id) => isIntersecting.get(id))
-        if (active) {
-          setActiveId(active)
-        }
+        const active = sectionIds.find((id) => inView.has(id))
+        if (active !== undefined) setActiveId(active)
       },
-      {
-        root: scrollContainer,
-        // Thin band across the middle of the viewport: a category takes over only
-        // once it actually occupies the centre, not the moment it peeks in.
-        rootMargin: '-20% 0px -60% 0px',
-        threshold: 0
-      }
+      // A band across the middle: a category takes over only once it occupies
+      // the centre, not the moment it peeks in.
+      { root, rootMargin: '-20% 0px -60% 0px', threshold: 0 }
     )
 
-    elements.forEach((el) => observer.observe(el))
+    for (const id of sectionIds) {
+      const element = document.getElementById(id)
+      if (element) observer.observe(element)
+    }
     return () => observer.disconnect()
   }, [scrollContainerRef, sectionIds])
 

@@ -34,16 +34,15 @@ describe('toContactNavItems', () => {
 })
 
 describe('toHouseNavItems', () => {
-  it('links each house to its page with its icon and a cropped preview', () => {
+  it('gives each house its icon and a cropped preview', () => {
     const image = createSanityImage({ alt: 'Apple House front' })
 
-    const [item] = toHouseNavItems([house({ image })], 'en')
+    const [item] = toHouseNavItems([house({ image })])
     const { searchParams } = new URL(item.background?.src ?? '')
 
     expect(item).toMatchObject({
-      key: 'apple',
-      link: { to: '/$locale/$house', params: { locale: 'en', house: 'apple' } },
-      label: 'Apple House',
+      slug: 'apple',
+      title: 'Apple House',
       description: 'Near the station',
       caption: 'Quiet street',
       icon: { alt: 'Apple house icon' },
@@ -56,41 +55,19 @@ describe('toHouseNavItems', () => {
     ])
   })
 
-  it('falls back to the slug, and leaves out missing copy', () => {
-    const [item] = toHouseNavItems(
-      [
-        house({
-          slug: 'orange',
-          title: null,
-          description: null,
-          caption: null,
-          image: createSanityImage({ alt: null })
-        })
-      ],
-      'en'
-    )
+  it('falls back to the title, then the slug, for the preview text', () => {
+    const [item] = toHouseNavItems([
+      house({ slug: 'orange', title: null, image: createSanityImage({ alt: null }) })
+    ])
 
-    expect(item).toMatchObject({ label: 'orange', background: { alt: 'orange' } })
-    expect(item.description).toBeUndefined()
-    expect(item.caption).toBeUndefined()
+    expect(item.background).toMatchObject({ alt: 'orange' })
   })
 
   // A new draft opened in Presentation can lack its image while every page
   // still renders this nav.
   it('leaves out the preview of a house whose image has no asset yet', () => {
-    const [item] = toHouseNavItems([house({ image: createSanityImage({ asset: null }) })], 'en')
+    const [item] = toHouseNavItems([house({ image: createSanityImage({ asset: null }) })])
 
-    expect(item).toMatchObject({ key: 'apple', label: 'Apple House' })
-    expect(item.background).toBeUndefined()
-  })
-
-  it('drops, and reports, a house whose slug the site does not know', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const items = toHouseNavItems([house(), house({ slug: 'banana' as 'apple' })], 'en')
-
-    expect(items.map((item) => item.key)).toEqual(['apple'])
-    expect(warn).toHaveBeenCalledWith('Unknown house slug: banana')
-    warn.mockRestore()
+    expect(item.background).toBeNull()
   })
 })

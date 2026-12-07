@@ -11,7 +11,6 @@ import {
   needsPurge,
   propertyIdOf,
   recordPurge,
-  SyncError,
   syncListing,
   writeRooms
 } from '../sync.server'
@@ -58,8 +57,16 @@ function createDatabase() {
       }
     }
   } as unknown as D1Database
+  const db = drizzle(d1)
   const rows = () => sqlite.prepare('SELECT * FROM rooms ORDER BY room_number').all()
-  return { db: drizzle(d1), rows }
+  /** `writeRooms` for the listing with that property ID. */
+  const write = (propertyId: string, rooms: Room[], options: { now: string; force?: boolean }) =>
+    writeRooms(
+      db,
+      { url: `https://shares.house/a_detail/q_${propertyId}/`, propertyId, rooms },
+      options
+    )
+  return { db, rows, write }
 }
 
 function room(roomNumber: string, overrides: Partial<Room> = {}): Room {
@@ -78,7 +85,6 @@ function room(roomNumber: string, overrides: Partial<Room> = {}): Room {
 }
 
 const URL_1 = 'https://shares.house/a_detail/q_1/'
-const URL_3 = 'https://shares.house/a_detail/q_3/'
 
 describe('propertyIdOf', () => {
   it('reads the ID from Japanese and English URLs', () => {
@@ -93,21 +99,17 @@ describe('propertyIdOf', () => {
 
 describe('writeRooms', () => {
   it('inserts new rooms', async () => {
-    const { db, rows } = createDatabase()
+    const { rows, write } = createDatabase()
 
-    await expect(
-      writeRooms(db, URL_1, '1', [room('101'), room('102')], { now: 'T1' })
-    ).resolves.toBe(2)
+    await expect(write('1', [room('101'), room('102')], { now: 'T1' })).resolves.toBe(2)
     expect(rows()).toHaveLength(2)
   })
 
   it('leaves unchanged rooms alone and updates changed ones', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101'), room('102')], { now: 'T1' })
+    const { rows, write } = createDatabase()
+    await write('1', [room('101'), room('102')], { now: 'T1' })
 
-    const changed = await writeRooms(
-      db,
-      URL_1,
+    const changed = await write(
       '1',
       [room('101'), room('102', { status: 'upcoming', availableFrom: '2026-12-01' })],
       { now: 'T2' }
@@ -121,68 +123,60 @@ describe('writeRooms', () => {
   })
 
   it('treats a value turning null as a change', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101')], { now: 'T1' })
+    const { rows, write } = createDatabase()
+    await write('1', [room('101')], { now: 'T1' })
 
-    await expect(
-      writeRooms(db, URL_1, '1', [room('101', { deposit: null })], { now: 'T2' })
-    ).resolves.toBe(1)
+    await expect(write('1', [room('101', { deposit: null })], { now: 'T2' })).resolves.toBe(1)
     expect(rows()).toMatchObject([{ deposit: null, updated_at: 'T2' }])
   })
 
   it('unlists rooms the listing no longer shows, and relists them when they return', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101'), room('102'), room('103')], { now: 'T1' })
+    const { rows, write } = createDatabase()
+    await write('1', [room('101'), room('102'), room('103')], { now: 'T1' })
 
-    await writeRooms(db, URL_1, '1', [room('101'), room('102')], { now: 'T2' })
+    await write('1', [room('101'), room('102')], { now: 'T2' })
     expect(rows()).toMatchObject([
       { listed: 1 },
       { listed: 1 },
       { room_number: '103', listed: 0, status: 'occupied' }
     ])
 
-    await writeRooms(db, URL_1, '1', [room('101'), room('102'), room('103')], { now: 'T3' })
+    await write('1', [room('101'), room('102'), room('103')], { now: 'T3' })
     expect(rows()).toMatchObject([{ listed: 1 }, { listed: 1 }, { listed: 1, updated_at: 'T3' }])
   })
 
   it('refuses a listing with fewer than half the listed rooms, and writes nothing', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101'), room('102'), room('103')], { now: 'T1' })
+    const { rows, write } = createDatabase()
+    await write('1', [room('101'), room('102'), room('103')], { now: 'T1' })
 
-    await expect(
-      writeRooms(db, URL_1, '1', [room('101', { rent: 1 })], { now: 'T2' })
-    ).rejects.toThrow(SyncError)
+    await expect(write('1', [room('101', { rent: 1 })], { now: 'T2' })).rejects.toThrow(
+      /Found 1 rooms where 3 are listed/
+    )
     expect(rows()).toMatchObject([{ listed: 1, rent: 50000 }, { listed: 1 }, { listed: 1 }])
   })
 
   it('writes a listing that shrank by half when forced', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101'), room('102'), room('103')], { now: 'T1' })
+    const { rows, write } = createDatabase()
+    await write('1', [room('101'), room('102'), room('103')], { now: 'T1' })
 
-    await writeRooms(db, URL_1, '1', [room('101')], { now: 'T2', force: true })
+    await write('1', [room('101')], { now: 'T2', force: true })
     expect(rows()).toMatchObject([{ listed: 1 }, { listed: 0 }, { listed: 0 }])
   })
 
   it('leaves other properties alone', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(
-      db,
-      'https://shares.house/a_detail/q_2/',
-      '2',
-      [room('101', { propertyId: '2' })],
-      { now: 'T1' }
-    )
+    const { rows, write } = createDatabase()
+    await write('2', [room('101', { propertyId: '2' })], { now: 'T1' })
 
-    await writeRooms(db, URL_1, '1', [room('201')], { now: 'T2' })
+    await write('1', [room('201')], { now: 'T2' })
     expect(rows()).toMatchObject([{ property_id: '2', listed: 1 }, { property_id: '1' }])
   })
 
   it('rolls back every write when one fails', async () => {
-    const { db, rows } = createDatabase()
+    const { rows, write } = createDatabase()
 
     // The CHECK constraint rejects the second room.
     const bad = room('102', { status: 'gone' as never })
-    await expect(writeRooms(db, URL_1, '1', [room('101'), bad], { now: 'T1' })).rejects.toThrow()
+    await expect(write('1', [room('101'), bad], { now: 'T1' })).rejects.toThrow()
     expect(rows()).toEqual([])
   })
 })
@@ -209,8 +203,8 @@ describe('syncListing', () => {
   })
 
   it('keeps stored rooms when the page has changed layout', async () => {
-    const { db, rows } = createDatabase()
-    await writeRooms(db, URL_10333, '10333', [room('201', { propertyId: '10333' })], { now: 'T1' })
+    const { db, rows, write } = createDatabase()
+    await write('10333', [room('201', { propertyId: '10333' })], { now: 'T1' })
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('<html>Under maintenance</html>'))
@@ -249,7 +243,7 @@ describe('fetchListing', () => {
     vi.stubGlobal('fetch', fetch)
 
     const html = fetchListing(URL_1)
-    const assertion = expect(html).rejects.toThrow(SyncError)
+    const assertion = expect(html).rejects.toThrow(/Failed to fetch/)
     await vi.runAllTimersAsync()
     await assertion
     expect(fetch).toHaveBeenCalledTimes(3)
@@ -259,7 +253,7 @@ describe('fetchListing', () => {
     const fetch = vi.fn(async () => new Response('', { status: 404 }))
     vi.stubGlobal('fetch', fetch)
 
-    await expect(fetchListing(URL_1)).rejects.toThrow(SyncError)
+    await expect(fetchListing(URL_1)).rejects.toThrow(/Failed to fetch/)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
@@ -298,17 +292,17 @@ describe('needsPurge', () => {
   })
 
   it('skips when nothing changed since the last purge, the same day in Japan', async () => {
-    const { db } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101')], { now: '2026-10-30T00:00:00.000Z' })
+    const { db, write } = createDatabase()
+    await write('1', [room('101')], { now: '2026-10-30T00:00:00.000Z' })
     await recordPurge(db, MORNING)
     expect(await needsPurge(db, '2026-10-30T14:59:00.000Z')).toBe(false)
   })
 
   it('purges when a room changed after the last purge', async () => {
-    const { db } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101')], { now: '2026-10-30T00:00:00.000Z' })
+    const { db, write } = createDatabase()
+    await write('1', [room('101')], { now: '2026-10-30T00:00:00.000Z' })
     await recordPurge(db, MORNING)
-    await writeRooms(db, URL_1, '1', [room('101', { status: 'available' })], {
+    await write('1', [room('101', { status: 'available' })], {
       now: '2026-10-30T02:00:00.000Z'
     })
     expect(await needsPurge(db, '2026-10-30T02:00:01.000Z')).toBe(true)
@@ -331,10 +325,10 @@ describe('needsPurge', () => {
 
 describe('listingStatuses', () => {
   it("gives each synced listing's last sync and listed rooms, and leaves out the others", async () => {
-    const { db } = createDatabase()
-    await writeRooms(db, URL_1, '1', [room('101'), room('102')], { now: 'T1' })
-    await writeRooms(db, URL_1, '1', [room('101')], { now: 'T2', force: true })
-    await writeRooms(db, URL_3, '3', [room('301'), room('302'), room('303')], { now: 'T3' })
+    const { db, write } = createDatabase()
+    await write('1', [room('101'), room('102')], { now: 'T1' })
+    await write('1', [room('101')], { now: 'T2', force: true })
+    await write('3', [room('301'), room('302'), room('303')], { now: 'T3' })
 
     const statuses = await listingStatuses(db, ['1', '2', '3'])
     expect(statuses.get('1')).toEqual({ checkedAt: 'T2', rooms: 1 })

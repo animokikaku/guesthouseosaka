@@ -2,20 +2,13 @@ import { SanityImage } from '@/components/sanity-image'
 import { GALLERY_WALL_SLOTS, slotSizes, type GalleryWallImage } from '@/lib/gallery-wall'
 import { cn } from '@/lib/utils'
 
-export function GalleryWall({
-  images,
-  className
-}: {
-  images: GalleryWallImage[]
-  className?: string
-}) {
+/** The home hero's collage: one image per slot, decorative. */
+export function GalleryWall({ images }: { images: GalleryWallImage[] }) {
   return (
-    <div className={cn('w-full', className)}>
+    <div className="w-full">
       <div className="relative aspect-634/452 w-full">
-        {images.map((image, index) => {
-          const slot = GALLERY_WALL_SLOTS[index]
-          if (!slot) return null
-
+        {GALLERY_WALL_SLOTS.slice(0, images.length).map((slot, index) => {
+          const image = images[index]
           return (
             <div
               key={image._key}
@@ -31,15 +24,13 @@ export function GalleryWall({
             >
               <SanityImage
                 src={image.src}
-                alt={image.alt || ''}
+                alt={image.alt ?? ''}
                 width={image.width}
                 height={image.height}
                 sizes={slotSizes(slot)}
                 blurHash={image.blurHash}
-                // The collage sits in the hero, so its largest tile is the
-                // likely LCP element; the rest stay lazy. Eager + high
-                // priority rather than `preload`: for an image this early in
-                // the body the preload scanner finds it anyway.
+                // The largest tile is the likely LCP element: eager + high
+                // priority rather than `preload`, which the scanner finds anyway.
                 loading={image.priority ? 'eager' : 'lazy'}
                 fetchPriority={image.priority ? 'high' : undefined}
                 className="ease-out-ui h-full w-full object-cover transition-transform duration-300 pointer-fine:group-hover:scale-[1.03]"

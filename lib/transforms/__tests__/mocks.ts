@@ -21,9 +21,6 @@ faker.seed(20260101)
 type ContactTypeFields = NonNullable<ContactTypeQueryResult>['fields']
 
 type HouseMap = NonNullable<HouseQueryResult>['map']
-type HouseAmenityCategories = NonNullable<HouseQueryResult>['amenityCategories']
-type HouseAmenityCategory = NonNullable<HouseAmenityCategories>[number]
-type HouseAmenityItem = NonNullable<HouseAmenityCategory['items']>[number]
 type HouseGalleryCategories = NonNullable<HouseGalleryQueryResult>['galleryCategories']
 type HouseGalleryCategory = NonNullable<HouseGalleryCategories>[number]
 type HouseGalleryItem = NonNullable<HouseGalleryCategory['items']>[number]
@@ -116,35 +113,6 @@ export function createMap(overrides: Partial<NonNullable<HouseMap>> = {}): NonNu
       postalCode: faker.location.zipCode(),
       country: faker.location.country()
     },
-    ...overrides
-  }
-}
-
-// ============================================
-// House Amenity Mock Factories
-// ============================================
-
-export function createAmenityItem(overrides: Partial<HouseAmenityItem> = {}): HouseAmenityItem {
-  return {
-    _key: faker.string.nanoid(),
-    label: faker.word.noun(),
-    icon: faker.helpers.arrayElement(['wifi', 'bed', 'utensils', 'bath', 'tv']),
-    note: faker.helpers.arrayElement(['shared', 'private', 'coin', null]),
-    ...overrides
-  }
-}
-
-export function createAmenityCategory(
-  overrides: Partial<HouseAmenityCategory> = {}
-): HouseAmenityCategory {
-  return {
-    _key: faker.string.nanoid(),
-    category: {
-      _id: faker.string.uuid(),
-      label: faker.word.noun(),
-      icon: faker.helpers.arrayElement(['globe', 'home', 'star', null])
-    },
-    items: [createAmenityItem(), createAmenityItem()],
     ...overrides
   }
 }

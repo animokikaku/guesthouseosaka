@@ -1,4 +1,4 @@
-import { ErrorPage } from '@/components/error-page'
+import { ErrorPage } from '@/components/error-pages'
 import { createRouter } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
 

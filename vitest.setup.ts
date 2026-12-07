@@ -14,16 +14,16 @@ if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
+    value: (media: string): MediaQueryList => ({
       matches: false,
-      media: query,
+      media,
       onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn()
-    }))
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false
+    })
   })
 }
 
@@ -31,64 +31,39 @@ if (typeof window !== 'undefined') {
 // consumer tests. The wrapper itself is covered by browser behavior, so unit tests
 // use a static DOM equivalent.
 vi.mock('@/components/ui/scroll-area', async () => {
-  const React = await vi.importActual<typeof import('react')>('react')
-
+  const { createElement } = await vi.importActual<typeof import('react')>('react')
+  type Props = React.ComponentProps<'div'> & { orientation?: 'horizontal' | 'vertical' }
   return {
-    ScrollArea: ({ children, ...props }: React.ComponentProps<'div'>) =>
-      React.createElement('div', { 'data-slot': 'scroll-area', ...props }, children),
-    ScrollBar: ({
-      children,
-      orientation = 'vertical',
-      ...props
-    }: React.ComponentProps<'div'> & {
-      orientation?: 'horizontal' | 'vertical'
-    }) =>
-      React.createElement(
-        'div',
-        {
-          'data-slot': 'scroll-area-scrollbar',
-          'data-orientation': orientation,
-          ...props
-        },
-        children
-      )
+    ScrollArea: (props: Props) => createElement('div', { 'data-slot': 'scroll-area', ...props }),
+    ScrollBar: ({ orientation = 'vertical', ...props }: Props) =>
+      createElement('div', {
+        'data-slot': 'scroll-area-scrollbar',
+        'data-orientation': orientation,
+        ...props
+      })
   }
 })
 
-// Mock IntersectionObserver for lazy loading and scroll-spy components
-class IntersectionObserverMock implements IntersectionObserver {
-  readonly root: Element | Document | null = null
-  readonly rootMargin = ''
-  readonly scrollMargin = ''
-  readonly thresholds: ReadonlyArray<number> = []
-  private callback: IntersectionObserverCallback
-
-  constructor(callback: IntersectionObserverCallback, _options?: IntersectionObserverInit) {
-    this.callback = callback
+// Lazy loading and scroll-spy components see every observed element as on screen.
+vi.stubGlobal(
+  'IntersectionObserver',
+  class implements IntersectionObserver {
+    readonly root = null
+    readonly rootMargin = ''
+    readonly scrollMargin = ''
+    readonly thresholds = []
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      const entry = { target, isIntersecting: true, intersectionRatio: 1, time: Date.now() }
+      this.callback([entry as IntersectionObserverEntry], this)
+    }
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
   }
-
-  observe = vi.fn((target: Element) => {
-    this.callback(
-      [
-        {
-          target,
-          isIntersecting: true,
-          boundingClientRect: {} as DOMRectReadOnly,
-          intersectionRatio: 1,
-          intersectionRect: {} as DOMRectReadOnly,
-          rootBounds: null,
-          time: Date.now()
-        }
-      ],
-      this
-    )
-  })
-
-  unobserve = vi.fn()
-  disconnect = vi.fn()
-  takeRecords = vi.fn(() => [])
-}
-vi.stubGlobal('IntersectionObserver', IntersectionObserverMock)
+)
 
 // Translations resolve against the real English catalog, so assertions read
 // as the copy users see and a broken key or ICU message fails the test. Bound

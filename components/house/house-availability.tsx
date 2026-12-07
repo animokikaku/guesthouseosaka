@@ -5,9 +5,8 @@ import { Link } from '@tanstack/react-router'
 import { useLocale, useTranslations } from 'use-intl'
 
 /**
- * The house's most useful availability fact: rooms free now, else rooms
- * opening soon, else fully booked. Links to the house's "Upcoming Vacancies"
- * section (`#availability`) unless it's fully booked, with no rooms to list.
+ * Rooms free now, else rooms opening soon, else fully booked. Links to the
+ * house's "Upcoming Vacancies" section unless there are no rooms to list.
  */
 export function HouseAvailability({
   house,
@@ -22,7 +21,6 @@ export function HouseAvailability({
 }) {
   const t = useTranslations('HouseAvailability')
   const locale = useLocale()
-
   const { available, upcoming } = rooms
   let label = t('fully_booked')
   if (available.length > 0) label = t('rooms_available', { count: available.length })

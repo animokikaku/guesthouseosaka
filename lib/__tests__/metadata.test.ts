@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { canonicalLink, getCanonicalUrl, openGraphMeta, pageMeta } from '../metadata'
+import { canonicalLink, getCanonicalUrl, pageMeta } from '../metadata'
 
 describe('getCanonicalUrl', () => {
   // Locales keep their BCP 47 codes internally but are served under lowercase prefixes.
@@ -28,9 +28,9 @@ describe('canonicalLink', () => {
   })
 })
 
-describe('openGraphMeta', () => {
+describe('pageMeta', () => {
   it('describes the page for social cards, with its image on both networks', () => {
-    const meta = openGraphMeta({
+    const meta = pageMeta({
       locale: 'fr',
       siteName: 'Guest House Osaka',
       image: 'https://cdn.test/og.jpg'
@@ -50,32 +50,38 @@ describe('openGraphMeta', () => {
 
   // `head()` dedupes by property, so the repeated alternates are rendered by the layout.
   it('leaves out what it has no value for, and the alternate locales', () => {
-    const properties = openGraphMeta({ locale: 'en', siteName: null }).map((tag) =>
-      'property' in tag ? tag.property : tag.name
-    )
+    const keys = pageMeta({ locale: 'en', siteName: null }).flatMap((tag) => Object.values(tag))
 
-    expect(properties).not.toContain('og:site_name')
-    expect(properties).not.toContain('og:image')
-    expect(properties).not.toContain('og:locale:alternate')
+    expect(keys).not.toContain('og:site_name')
+    expect(keys).not.toContain('og:image')
+    expect(keys).not.toContain('og:locale:alternate')
+    expect(keys).not.toContain('description')
+    expect(keys).not.toContain('og:title')
   })
-})
 
-describe('pageMeta', () => {
   it('follows the site title template on every copy of the title', () => {
-    const meta = pageMeta({ title: 'FAQ', description: 'Answers', siteName: 'Guest House Osaka' })
+    const meta = pageMeta({
+      locale: 'en',
+      title: 'FAQ',
+      description: 'Answers',
+      siteName: 'Guest House Osaka'
+    })
 
-    expect(meta).toEqual([
-      { title: 'FAQ - Guest House Osaka' },
-      { property: 'og:title', content: 'FAQ - Guest House Osaka' },
-      { name: 'twitter:title', content: 'FAQ - Guest House Osaka' },
-      { name: 'description', content: 'Answers' },
-      { property: 'og:description', content: 'Answers' },
-      { name: 'twitter:description', content: 'Answers' }
-    ])
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { title: 'FAQ - Guest House Osaka' },
+        { property: 'og:title', content: 'FAQ - Guest House Osaka' },
+        { name: 'twitter:title', content: 'FAQ - Guest House Osaka' },
+        { name: 'description', content: 'Answers' },
+        { property: 'og:description', content: 'Answers' },
+        { name: 'twitter:description', content: 'Answers' }
+      ])
+    )
   })
 
-  it('falls back to the site name alone, and to nothing', () => {
-    expect(pageMeta({ siteName: 'Guest House Osaka' })[0]).toEqual({ title: 'Guest House Osaka' })
-    expect(pageMeta({})).toEqual([])
+  it('falls back to the site name alone', () => {
+    expect(pageMeta({ locale: 'en', siteName: 'Guest House Osaka' })).toContainEqual({
+      title: 'Guest House Osaka'
+    })
   })
 })

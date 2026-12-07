@@ -1,8 +1,6 @@
-import { fieldComponent } from '@/components/forms/field-brand'
-import { FieldControlHeader, useFieldControl } from '@/components/forms/fields/field-control'
+import { FieldHeader, OptionalLabel, useFieldControl } from '@/components/forms/fields/fields'
 import { HouseIcon } from '@/components/house-icon'
-import { formatRoomDate } from '@/components/house/room-date'
-import { useRoomPrice } from '@/components/house/room-price'
+import { formatRoomDate, useRoomPrice } from '@/components/house/house-rooms'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,55 +44,38 @@ export interface RoomGroup {
   title: string
   rooms: RoomOption[]
   /** Whether the house's prices are starting prices (see `useRoomPrice`). */
-  pricesFrom?: boolean
+  pricesFrom: boolean
 }
-
-interface RoomsFieldProps {
-  /** The chosen rooms' keys (see `roomKey`). */
-  field: FieldWithValue<string[]>
-  /** The rooms of the houses the visitor selected, house by house. */
-  groups: RoomGroup[]
-}
+type RoomsFieldProps = { field: FieldWithValue<string[]>; groups: RoomGroup[] }
 
 /**
- * The move-in form's optional "Rooms" field: the rooms of the selected houses
- * that are free or freeing up, to choose any number of. A list under the field
- * on a wide screen, a sheet from the bottom on a phone, where a list that
- * needed the keyboard would have no room. Nothing when the selected houses
- * have no rooms to offer.
+ * The move-in form's optional "Rooms" field, for any number of the selected
+ * houses' free or freeing rooms: a list on a wide screen, a sheet on a phone,
+ * where a list needing the keyboard would have no room. Nothing without rooms.
  */
-function RoomsField({ field, groups }: RoomsFieldProps) {
+export function RoomsField({ field, groups }: RoomsFieldProps) {
   const t = useTranslations('forms.fields.rooms')
   const isMobile = useIsMobile()
-  const { isInvalid, ids, controlProps } = useFieldControl('rooms', field)
+  const control = useFieldControl(field)
 
   const options = groups.flatMap((group) => group.rooms)
   if (options.length === 0) return null
 
   const chosen = options.filter((room) => field.value.includes(room.key))
-  // The form keeps the rooms of a house the visitor unselects, out of sight,
-  // in case they select it again (see `createMoveInFormSchema`).
+  // The rooms of a house the visitor unselected, kept out of sight in case they reselect it.
   const others = field.value.filter((key) => !options.some((room) => room.key === key))
   const choose = (rooms: RoomOption[]) =>
     field.handleChange([...others, ...rooms.map((room) => room.key)])
 
   const Control = isMobile ? RoomsSheet : RoomsCombobox
   return (
-    <Field data-invalid={isInvalid}>
-      <FieldControlHeader
-        field={field}
-        ids={ids}
-        label={
-          <div>
-            {t('label')} <span className="text-muted-foreground text-xs">{t('optional')}</span>
-          </div>
-        }
-      />
+    <Field data-invalid={field.meta.isInvalid}>
+      <FieldHeader control={control} label={<OptionalLabel>{t('label')}</OptionalLabel>} />
       <Control
         groups={groups.filter((group) => group.rooms.length > 0)}
         chosen={chosen}
         onChoose={choose}
-        controlProps={controlProps}
+        controlProps={control.controlProps}
       />
     </Field>
   )
@@ -172,10 +153,32 @@ function RoomsCombobox({ groups, chosen, onChoose, controlProps }: ControlProps)
   )
 }
 
+/** A chosen room in the sheet's field, with a button to remove it. */
+function SheetChip({ room, onRemove }: { room: RoomOption; onRemove: () => void }) {
+  const t = useTranslations('forms.fields.rooms')
+  const roomName = useRoomName()
+
+  return (
+    <span className="bg-muted text-foreground flex h-5.5 items-center gap-1 rounded-sm pl-1.5 text-xs font-medium whitespace-nowrap [&>svg]:size-3.5">
+      <HouseIcon name={room.house} strokeWidth={1.5} />
+      {roomName(room)}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="-ml-1 opacity-50 hover:opacity-100"
+        aria-label={t('remove', { room: roomName(room) })}
+        onClick={onRemove}
+      >
+        <XIcon />
+      </Button>
+    </span>
+  )
+}
+
 /** The same field and chips, opening a sheet of rooms to tick. */
 function RoomsSheet({ groups, chosen, onChoose, controlProps }: ControlProps) {
   const t = useTranslations('forms.fields.rooms')
-  const roomName = useRoomName()
   const isChosen = (room: RoomOption) => chosen.some(({ key }) => key === room.key)
   const without = (room: RoomOption) => chosen.filter(({ key }) => key !== room.key)
 
@@ -184,23 +187,7 @@ function RoomsSheet({ groups, chosen, onChoose, controlProps }: ControlProps) {
       {/* Drawn as the combobox's chips are (see `ComboboxChips`). */}
       <div className="border-input focus-within:border-ring focus-within:ring-ring/50 has-aria-invalid:border-destructive dark:bg-input/30 flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border bg-transparent px-1.5 py-1.5 text-sm shadow-xs transition-[color,box-shadow] focus-within:ring-3">
         {chosen.map((room) => (
-          <span
-            key={room.key}
-            className="bg-muted text-foreground flex h-5.5 items-center gap-1 rounded-sm pl-1.5 text-xs font-medium whitespace-nowrap [&>svg]:size-3.5"
-          >
-            <HouseIcon name={room.house} strokeWidth={1.5} />
-            {roomName(room)}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="-ml-1 opacity-50 hover:opacity-100"
-              aria-label={t('remove', { room: roomName(room) })}
-              onClick={() => onChoose(without(room))}
-            >
-              <XIcon />
-            </Button>
-          </span>
+          <SheetChip key={room.key} room={room} onRemove={() => onChoose(without(room))} />
         ))}
         <DrawerTrigger
           render={
@@ -258,11 +245,10 @@ function RoomsSheet({ groups, chosen, onChoose, controlProps }: ControlProps) {
 }
 
 /** A room's row in either list: its name, when it's free, and what it costs a month. */
-function RoomDetails({ room, pricesFrom }: { room: RoomOption; pricesFrom?: boolean }) {
+function RoomDetails({ room, pricesFrom }: { room: RoomOption; pricesFrom: boolean }) {
   const t = useTranslations('HouseRooms')
   const formatter = useFormatter()
   const roomPrice = useRoomPrice()
-
   let when = t('date_unknown')
   let Icon = CalendarClockIcon
   if (room.free) {
@@ -291,5 +277,3 @@ function RoomDetails({ room, pricesFrom }: { room: RoomOption; pricesFrom?: bool
     </>
   )
 }
-
-export default fieldComponent.loose(RoomsField, 'field')

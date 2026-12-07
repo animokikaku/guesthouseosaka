@@ -1,6 +1,6 @@
 import { PageNavTabs, pageNavTabClass } from '@/components/page-nav'
 import { useIsMobile } from '@/hooks/use-mobile'
-import type { ContactNavItem } from '@/lib/types/components'
+import type { ContactNavItem } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Link, useParams } from '@tanstack/react-router'
 import { useLocale } from 'use-intl'

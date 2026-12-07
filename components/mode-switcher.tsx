@@ -1,28 +1,34 @@
+import { Button } from '@/components/ui/button'
+import { META_THEME_COLORS } from '@/lib/config'
 import { useTheme } from 'next-themes'
 import { useEffect, useEffectEvent } from 'react'
-
-import { Button } from '@/components/ui/button'
-import { useSyncMetaColor } from '@/hooks/use-meta-color'
 import { useTranslations } from 'use-intl'
 
 function isEditableTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
-
-  return Boolean(
+  return (
+    target.isContentEditable ||
     target.closest(
       'input, textarea, select, [contenteditable="true" i], [contenteditable="plaintext-only" i]'
-    )
+    ) !== null
   )
 }
 
 export function ModeSwitcher() {
   const { setTheme, resolvedTheme } = useTheme()
   const t = useTranslations('ModeSwitcher')
-  useSyncMetaColor()
+  const isDark = resolvedTheme === 'dark'
+
+  // Keeps the browser chrome on the resolved theme, including when it follows
+  // a system preference change rather than a toggle.
+  useEffect(() => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', isDark ? META_THEME_COLORS.dark : META_THEME_COLORS.light)
+  }, [isDark])
 
   const toggleTheme = () => {
-    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
+    setTheme(isDark ? 'light' : 'dark')
   }
 
   const onShortcutKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -34,7 +40,6 @@ export function ModeSwitcher() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => onShortcutKeyDown(event)
-
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])

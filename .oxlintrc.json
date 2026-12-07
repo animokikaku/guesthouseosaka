@@ -22,10 +22,91 @@
     "typescript/no-unnecessary-type-parameters": "error",
     "typescript/consistent-type-imports": [
       "error",
-      { "fixStyle": "inline-type-imports", "disallowTypeAnnotations": false }
+      {
+        "fixStyle": "inline-type-imports",
+        "disallowTypeAnnotations": false
+      }
+    ],
+    "complexity": [
+      "error",
+      {
+        "max": 10
+      }
+    ],
+    "max-depth": [
+      "error",
+      {
+        "max": 3
+      }
+    ],
+    "max-params": [
+      "error",
+      {
+        "max": 3
+      }
+    ],
+    "max-nested-callbacks": [
+      "error",
+      {
+        "max": 3
+      }
+    ],
+    "max-lines": [
+      "error",
+      {
+        "max": 250,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "max-lines-per-function": [
+      "error",
+      {
+        "max": 80,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "no-nested-ternary": "error",
+    "no-else-return": "error",
+    "unicorn/no-lonely-if": "error",
+    "no-useless-return": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/strict-boolean-expressions": [
+      "error",
+      {
+        "allowNullableObject": true,
+        "allowString": false,
+        "allowNumber": false
+      }
     ]
   },
   "overrides": [
+    {
+      "files": [
+        "**/*.story.tsx",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/__tests__/**",
+        "e2e/**",
+        "lib/__tests__/utils/**",
+        "playwright/**"
+      ],
+      "rules": {
+        "max-lines": "off",
+        "max-lines-per-function": "off",
+        "max-nested-callbacks": "off",
+        "typescript/no-non-null-assertion": "off",
+        "complexity": "off",
+        "max-params": "off",
+        "no-nested-ternary": "off",
+        "typescript/strict-boolean-expressions": "off",
+        "typescript/no-unnecessary-condition": "off"
+      }
+    },
     {
       "files": ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "e2e/**", "vitest.setup.ts"],
       "rules": {

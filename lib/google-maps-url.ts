@@ -1,22 +1,11 @@
-const googleMapsHostnames = new Set(['maps.app.goo.gl', 'maps.google.com'])
+const HOSTNAMES = new Set(['maps.app.goo.gl', 'maps.google.com'])
 
-export function getGoogleMapsUrl(value: string | undefined) {
-  if (!value) return undefined
-
+/** The URL when it's a plain HTTPS Google Maps link, safe to open from the CMS; otherwise undefined. */
+export function getGoogleMapsUrl(value: string) {
   try {
     const url = new URL(value)
-
-    if (
-      url.protocol !== 'https:' ||
-      !googleMapsHostnames.has(url.hostname) ||
-      url.username ||
-      url.password ||
-      url.port
-    ) {
-      return undefined
-    }
-
-    return url.href
+    const plain = url.username === '' && url.password === '' && url.port === ''
+    return url.protocol === 'https:' && HOSTNAMES.has(url.hostname) && plain ? url.href : undefined
   } catch {
     return undefined
   }

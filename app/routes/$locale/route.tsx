@@ -1,26 +1,23 @@
 import '@/app/globals.css'
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url'
-import { DraftModeContext } from '@/components/draft-mode-context'
-import { GlobalError } from '@/components/global-fallbacks'
-import { jsonLdScript } from '@/components/json-ld'
-import { LocaleNotFound } from '@/components/locale-not-found'
+import { GlobalError, LocaleNotFound } from '@/components/error-pages'
+import { DraftModeContext } from '@/components/optimistic-array'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
 import { TailwindIndicator } from '@/components/tailwind-indicator'
-import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from '@/components/ui/toast'
-import { localeConfig } from '@/i18n/locales'
 import { intlConfig, loadMessages } from '@/i18n/messages'
-import { localeToPrefix, prefixToLocale, routing } from '@/i18n/routing'
+import { localeConfig, localeToPrefix, prefixToLocale, routing } from '@/i18n/routing'
 import { cacheHeaders } from '@/lib/cache-control'
 import { META_THEME_COLORS } from '@/lib/config'
 import { env } from '@/lib/env'
-import { openGraphMeta, pageMeta } from '@/lib/metadata'
+import { pageMeta } from '@/lib/metadata'
 import { getRequestOrigin } from '@/lib/request-origin'
-import { organizationJsonLd } from '@/lib/structured-data'
+import { jsonLdScript, organizationJsonLd } from '@/lib/structured-data'
 import { getLocaleLayout } from '@/sanity/lib/loaders.functions'
 import { stegaClean } from '@sanity/client/stega'
 import { createFileRoute, notFound, Outlet } from '@tanstack/react-router'
+import { ThemeProvider } from 'next-themes'
 import { lazy, Suspense } from 'react'
 import { hasLocale, IntlProvider } from 'use-intl'
 
@@ -33,7 +30,7 @@ export const Route = createFileRoute('/$locale')({
   params: {
     parse: ({ locale }) => {
       const parsed = prefixToLocale(locale)
-      return parsed ? { locale: parsed } : false
+      return parsed === undefined ? false : { locale: parsed }
     },
     stringify: ({ locale }) => ({ locale: localeToPrefix(locale) })
   },
@@ -49,36 +46,26 @@ export const Route = createFileRoute('/$locale')({
     ])
     return { messages, ...layout }
   },
-  // The page's `Cache-Tag` adds up from its loaders' (see `setCacheHeaders`).
+  // The page's `Cache-Tag` adds up from its loaders' (see `cacheable` in loaders.functions.ts).
   headers: ({ loaderData }) => cacheHeaders(loaderData?.isDraftMode ?? false),
   head: ({ loaderData, params: { locale } }) => {
     const settings = stegaClean(loaderData?.settings)
     return {
       meta: [
-        ...pageMeta({ title: settings?.siteName, description: settings?.siteDescription }),
+        ...pageMeta({
+          locale,
+          siteName: settings?.siteName,
+          description: settings?.siteDescription,
+          image: new URL('/opengraph-image.jpg', getRequestOrigin()).toString()
+        }),
         {
           name: 'keywords',
-          content: [
-            'Guest House Osaka',
-            'Osaka Guest House',
-            'Osaka Share House',
-            'Share House Osaka',
-            'International Share House',
-            'Long-term stay Osaka',
-            'Room for rent Osaka',
-            'Accommodation Osaka',
-            'Share House Japan',
-            'Foreigners housing Osaka'
-          ].join(', ')
+          content:
+            'Guest House Osaka, Osaka Guest House, Osaka Share House, Share House Osaka, International Share House, Long-term stay Osaka, Room for rent Osaka, Accommodation Osaka, Share House Japan, Foreigners housing Osaka'
         },
         { name: 'author', content: 'Thibault Vieux' },
         { name: 'robots', content: 'index, follow' },
         { name: 'theme-color', content: META_THEME_COLORS.light },
-        ...openGraphMeta({
-          locale,
-          siteName: settings?.siteName,
-          image: new URL(`/opengraph-image.jpg`, getRequestOrigin()).toString()
-        }),
         { property: 'og:image:alt', content: 'Guest House Osaka' }
       ],
       links: [
@@ -109,10 +96,16 @@ export const Route = createFileRoute('/$locale')({
 
 function LocaleLayout() {
   const { locale } = Route.useParams()
-  const { messages, settings, houseItems, isDraftMode, year } = Route.useLoaderData()
+  const { messages, settings, houses, isDraftMode, year } = Route.useLoaderData()
 
   return (
-    <ThemeProvider>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      disableTransitionOnChange
+      enableColorScheme
+    >
       <DraftModeContext value={isDraftMode}>
         <IntlProvider locale={locale} messages={messages} {...intlConfig}>
           {/* Repeated per locale, so `head()` would dedupe them; React hoists these. */}
@@ -126,7 +119,7 @@ function LocaleLayout() {
               />
             ))}
           <div className="bg-background relative z-10 flex min-h-svh flex-col">
-            <SiteHeader houseItems={houseItems} />
+            <SiteHeader houses={houses} />
             <main className="flex flex-1 flex-col pt-(--header-height)">
               <Outlet />
             </main>

@@ -1,6 +1,3 @@
-import { ContactForm } from '@/components/forms/contact-form'
-import { MoveInForm } from '@/components/forms/move-in-form'
-import { TourForm } from '@/components/forms/tour-form'
 import { routerState } from '@/lib/__tests__/utils/router'
 import { screen, waitFor } from '@testing-library/react'
 import {
@@ -23,7 +20,7 @@ vi.mock('@/app/actions/contact.functions', () => ({ submitContactForm }))
 const forms = [
   {
     type: 'tour',
-    Form: TourForm,
+    props: { kind: 'tour' },
     fill: () => {
       setInput('Date', '2099-01-15')
       setInput('Time', '14:00')
@@ -39,7 +36,7 @@ const forms = [
   },
   {
     type: 'move-in',
-    Form: MoveInForm,
+    props: { kind: 'move-in', rooms: null, room: undefined },
     fill: () => {
       setInput('Date', '2099-01-15')
       choose('Length of stay', /\b3 months\b/)
@@ -56,7 +53,7 @@ const forms = [
   },
   {
     type: 'other',
-    Form: ContactForm,
+    props: { kind: 'other', house: undefined },
     fill: () => {},
     data: { places: ['orange'], account, message: 'Hello there', privacyPolicy: true }
   }
@@ -66,9 +63,9 @@ beforeEach(() => {
   submitContactForm.mockReset().mockResolvedValue({ ok: true })
 })
 
-describe.each(forms)('$type form', ({ type, Form, fill, data }) => {
+describe.each(forms)('$type form', ({ type, props, fill, data }) => {
   it('sends the validated submission and confirms it', async () => {
-    renderForm(Form)
+    renderForm(props)
 
     fillSharedFields()
     fill()
@@ -87,7 +84,7 @@ describe.each(forms)('$type form', ({ type, Form, fill, data }) => {
   })
 
   it('flags every missing answer without sending anything', async () => {
-    renderForm(Form)
+    renderForm(props)
 
     submitIncomplete()
 
@@ -96,7 +93,7 @@ describe.each(forms)('$type form', ({ type, Form, fill, data }) => {
 
     // Each error is announced and tied to its control; which message a rule
     // produces is covered by the schema tests.
-    const error = document.getElementById(name.getAttribute('aria-errormessage')!)
+    const error = document.getElementById(name.getAttribute('aria-errormessage') ?? '')
     expect(error).toHaveAttribute('role', 'alert')
     expect(error).not.toBeEmptyDOMElement()
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
@@ -111,8 +108,7 @@ describe.each(forms)('$type form', ({ type, Form, fill, data }) => {
 
 describe('other form', () => {
   it('starts from the house a fully booked house’s link asked about', () => {
-    const AboutLemon: typeof ContactForm = (props) => <ContactForm {...props} house="lemon" />
-    renderForm(AboutLemon)
+    renderForm({ kind: 'other', house: 'lemon' })
 
     expect(screen.getByRole('button', { name: 'Lemon House' })).toHaveAttribute(
       'aria-pressed',

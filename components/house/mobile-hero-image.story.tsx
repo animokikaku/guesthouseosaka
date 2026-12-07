@@ -1,5 +1,4 @@
-import { galleryLink } from '@/components/house/gallery-link'
-import { MobileHeroImage } from '@/components/house/mobile-hero-image'
+import { galleryLink, MobileHeroImage } from '@/components/house/gallery-preview'
 import type { GallerySlide } from '@/lib/gallery'
 import messages from '@/messages/en.json'
 import { IntlProvider } from 'use-intl'
@@ -7,7 +6,10 @@ import { IntlProvider } from 'use-intl'
 const images = ['Living room', 'Kitchen', 'Rooftop'].map((alt, index): GallerySlide => ({
   _key: `slide-${index}`,
   image: {
-    asset: { _ref: `image-${String(index + 1).repeat(24)}-1200x800-jpg`, _type: 'reference' },
+    asset: {
+      _ref: `image-${String(index + 1).repeat(24)}-1200x800-jpg`,
+      _type: 'reference'
+    },
     hotspot: null,
     crop: null,
     alt,
@@ -28,7 +30,7 @@ function Page({ children }: { children: React.ReactNode }) {
 export function Photos() {
   return (
     <Page>
-      <MobileHeroImage href={href} images={images} />
+      <MobileHeroImage href={href} slides={images} />
     </Page>
   )
 }
@@ -36,7 +38,7 @@ export function Photos() {
 export function NoPhotos() {
   return (
     <Page>
-      <MobileHeroImage href={href} images={[]} />
+      <MobileHeroImage href={href} slides={[]} />
     </Page>
   )
 }

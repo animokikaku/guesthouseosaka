@@ -1,19 +1,23 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 
+import { NAV_LINKS } from '@/components/main-nav'
 import { PageEmptyState } from '@/components/page-empty-state'
 import { Button } from '@/components/ui/button'
-import type { NavItem, NavItems, NavListItem } from '@/lib/types'
+import type { HouseNavItem } from '@/lib/transforms/nav'
 import { cn } from '@/lib/utils'
 import { Link, type LinkComponentProps } from '@tanstack/react-router'
 import { useLocale, useTranslations } from 'use-intl'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 
-export function MobileNav({ items, className }: { items: NavItems; className?: string }) {
+const linkClass =
+  'focus-visible:ring-ring/50 rounded-sm text-2xl font-medium text-wrap hover:text-primary focus-visible:ring-2 focus-visible:outline-none'
+const barClass =
+  'bg-foreground absolute left-0 block h-0.5 w-4 transition-[top,rotate] duration-100'
+const sectionLabelClass = 'text-muted-foreground text-sm font-medium'
+
+export function MobileNav({ houses, className }: { houses: HouseNavItem[]; className: string }) {
   const [open, setOpen] = useState(false)
   const t = useTranslations('MobileNav')
-  const locale = useLocale()
-  const mobileItems = items.filter((item): item is NavItem => 'link' in item)
-  const mobileListItems = items.filter((item): item is NavListItem => 'items' in item)
 
   return (
     <PopoverPrimitive.Root data-slot="mobile-nav" open={open} onOpenChange={setOpen}>
@@ -30,18 +34,8 @@ export function MobileNav({ items, className }: { items: NavItems; className?: s
           >
             <div className="relative flex h-8 w-4 items-center justify-center">
               <div className="relative size-4">
-                <span
-                  className={cn(
-                    'bg-foreground absolute left-0 block h-0.5 w-4 transition-[top,rotate] duration-100',
-                    open ? 'top-[0.4rem] -rotate-45' : 'top-1'
-                  )}
-                />
-                <span
-                  className={cn(
-                    'bg-foreground absolute left-0 block h-0.5 w-4 transition-[top,rotate] duration-100',
-                    open ? 'top-[0.4rem] rotate-45' : 'top-2.5'
-                  )}
-                />
+                <span className={cn(barClass, open ? 'top-[0.4rem] -rotate-45' : 'top-1')} />
+                <span className={cn(barClass, open ? 'top-[0.4rem] rotate-45' : 'top-2.5')} />
               </div>
               <span className="sr-only">{t('toggle_menu')}</span>
             </div>
@@ -62,29 +56,7 @@ export function MobileNav({ items, className }: { items: NavItems; className?: s
             data-slot="mobile-nav-content"
             className="bg-background/90 no-scrollbar data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 h-full w-full max-w-none overflow-y-auto overscroll-contain rounded-none border-none p-0 shadow-none ring-0 backdrop-blur duration-100 outline-none"
           >
-            <div className="flex flex-col gap-12 p-6 pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1.5rem+env(safe-area-inset-left,0px))]">
-              <div className="flex flex-col gap-4">
-                <div className="text-muted-foreground text-sm font-medium">{t('menu_label')}</div>
-                <div className="flex flex-col gap-3">
-                  <MobileLink to="/$locale" params={{ locale }} onOpenChange={setOpen}>
-                    {t('home_label')}
-                  </MobileLink>
-                  {mobileItems.map((item) => (
-                    <MobileLink key={item.key} {...item.link} onOpenChange={setOpen}>
-                      {item.label}
-                    </MobileLink>
-                  ))}
-                </div>
-              </div>
-              {mobileListItems.map((listItem) => (
-                <MobileListSection
-                  key={listItem.key}
-                  label={listItem.label}
-                  items={listItem.items}
-                  onOpenChange={setOpen}
-                />
-              ))}
-            </div>
+            <MenuLinks houses={houses} onNavigate={() => setOpen(false)} />
           </PopoverPrimitive.Popup>
         </PopoverPrimitive.Positioner>
       </PopoverPrimitive.Portal>
@@ -92,61 +64,50 @@ export function MobileNav({ items, className }: { items: NavItems; className?: s
   )
 }
 
-function MobileListSection({
-  label,
-  items,
-  onOpenChange
-}: {
-  label: string
-  items: NavListItem['items']
-  onOpenChange?: (open: boolean) => void
-}) {
+function MenuLinks({ houses, onNavigate }: { houses: HouseNavItem[]; onNavigate: () => void }) {
+  const t = useTranslations('MobileNav')
+  const tNav = useTranslations('SiteHeader.navigation')
+  const locale = useLocale()
+  // The menu closes as the page changes, and Safari's view transition
+  // snapshots it mid-animation, so these links navigate without one.
+  const linkProps = {
+    className: linkClass,
+    viewTransition: false,
+    onClick: onNavigate
+  } satisfies LinkComponentProps
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="text-muted-foreground text-sm font-medium">{label}</div>
-      {items.length === 0 ? (
-        <PageEmptyState
-          variant="nav"
-          className="rounded-lg border border-dashed border-amber-400/50 bg-amber-50/50 dark:border-amber-600/30 dark:bg-amber-950/20"
-        />
-      ) : (
+    <div className="flex flex-col gap-12 p-6 pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pl-[calc(1.5rem+env(safe-area-inset-left,0px))]">
+      <div className="flex flex-col gap-4">
+        <div className={sectionLabelClass}>{t('menu_label')}</div>
         <div className="flex flex-col gap-3">
-          {items.map((item) => (
-            <MobileLink key={item.key} {...item.link} onOpenChange={onOpenChange}>
-              {item.label}
-            </MobileLink>
+          <Link to="/$locale" params={{ locale }} {...linkProps}>
+            {t('home_label')}
+          </Link>
+          {NAV_LINKS.map(({ to, label }) => (
+            <Link key={to} to={to} params={{ locale }} {...linkProps}>
+              {tNav(label)}
+            </Link>
           ))}
         </div>
-      )}
+      </div>
+      <div className="flex flex-col gap-4">
+        <div className={sectionLabelClass}>{tNav('share_houses')}</div>
+        {houses.length === 0 ? (
+          <PageEmptyState
+            variant="nav"
+            className="rounded-lg border border-dashed border-amber-400/50 bg-amber-50/50 dark:border-amber-600/30 dark:bg-amber-950/20"
+          />
+        ) : (
+          <div className="flex flex-col gap-3">
+            {houses.map(({ slug, title }) => (
+              <Link key={slug} to="/$locale/$house" params={{ locale, house: slug }} {...linkProps}>
+                {title ?? slug}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
-  )
-}
-
-function MobileLink({
-  onOpenChange,
-  className,
-  children,
-  ...props
-}: LinkComponentProps & {
-  onOpenChange?: (open: boolean) => void
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <Link
-      onClick={() => {
-        onOpenChange?.(false)
-      }}
-      className={cn(
-        'focus-visible:ring-ring/50 rounded-sm text-2xl font-medium text-wrap hover:text-primary focus-visible:ring-2 focus-visible:outline-none',
-        className
-      )}
-      {...props}
-      // The menu closes as the page changes, and Safari's view transition
-      // snapshots it mid-animation, so these links navigate without one.
-      viewTransition={false}
-    >
-      {children}
-    </Link>
   )
 }

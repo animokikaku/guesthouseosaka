@@ -1,6 +1,3 @@
-import type { assets } from '@/lib/assets'
-import type { Locale } from 'use-intl'
-
 export const HouseIdentifierValues = ['orange', 'apple', 'lemon'] as const
 export type HouseIdentifier = (typeof HouseIdentifierValues)[number]
 
@@ -26,37 +23,41 @@ export function isContactType(value: unknown): value is ContactType {
   return typeof value === 'string' && ContactTypeValues.some((type) => type === value)
 }
 
+/** Builds a Visual Editing `data-sanity` value for a path in the current document. */
+export type DataAttributeFn = (path: string) => string
+
 /**
- * A navigation target, spread into `Link`. Spelled out rather than typed with
- * the router's `LinkOptions`: layout loaders return these, and route types
- * can't depend on themselves.
+ * A contact form field's copy: `label` is required in the schema and falls
+ * back to English in the query.
  */
-export type NavLink =
-  | { to: '/$locale' | '/$locale/faq' | '/$locale/contact'; params: { locale: Locale } }
-  | { to: '/$locale/$house'; params: { locale: Locale; house: HouseIdentifier } }
-
-export type NavItem = {
-  key: string
-  link: NavLink
+export interface FormFieldConfig {
   label: string
-}
-
-export type NavListItem = {
-  key: string
-  label: string
-  items: NavGroupItem[]
-}
-
-export type NavGroupItem = NavItem & {
-  key: HouseIdentifier
-  background?: {
-    src: string
-    alt: string
-    blurHash?: string
-  }
-  icon: (typeof assets)[HouseIdentifier]['icon']
-  caption?: string
+  placeholder?: string
   description?: string
 }
 
-export type NavItems = Array<NavItem | NavListItem>
+/** A contact type's form copy; the query lists every field explicitly. */
+export interface ContactFormConfig {
+  title: string
+  description: string | null
+  fields: Record<
+    | 'places'
+    | 'date'
+    | 'hour'
+    | 'stayDuration'
+    | 'name'
+    | 'age'
+    | 'gender'
+    | 'nationality'
+    | 'email'
+    | 'phone'
+    | 'message',
+    FormFieldConfig
+  >
+}
+
+export interface ContactNavItem {
+  id: string
+  slug: ContactType
+  title: string
+}

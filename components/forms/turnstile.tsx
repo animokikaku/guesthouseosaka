@@ -31,8 +31,6 @@ export function useTurnstileToken() {
   }
 }
 
-export type TurnstileToken = ReturnType<typeof useTurnstileToken>
-
 /**
  * Cloudflare Turnstile's bot check. It stays invisible unless Cloudflare wants
  * the visitor to tick a box, and then shows in the page's language. When it
@@ -75,11 +73,11 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string | undefin
         // The field group's gap. The widget sits outside the group so it adds none while hidden.
         className={interactive ? 'mt-7' : undefined}
       />
-      {failed ? (
+      {failed && (
         <FieldError className="mt-7">
           {t('verification.unavailable', { email: CONTACT_EMAIL })}
         </FieldError>
-      ) : null}
+      )}
     </>
   )
 }

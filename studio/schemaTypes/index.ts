@@ -1,36 +1,33 @@
-import { type SchemaTypeDefinition } from 'sanity'
+import { lucideIcon } from '@/studio/components/lucide-icon-input'
+import { contactType, formFieldConfigs } from './contact-type'
+import {
+  extraCostItem,
+  house,
+  houseBuilding,
+  houseLocation,
+  houseMap,
+  housePhone,
+  pricingRow
+} from './house'
+import {
+  houseAmenity,
+  houseAmenityCategory,
+  houseGalleryCategory,
+  houseGalleryItem
+} from './house-lists'
+import { contactPage, faqPage, homePage, legalNotice } from './pages'
+import { settings, socialLink } from './settings'
+import { address, localizedImage, pageAction } from './shared'
+import {
+  amenity,
+  amenityCategory,
+  faqQuestion,
+  galleryCategory,
+  pricingCategory
+} from './taxonomies'
 
-// Document types
-import { amenity } from './documents/amenity'
-import { amenityCategory } from './documents/amenity-category'
-import { contactPage } from './documents/contact-page'
-import { contactType } from './documents/contact-type'
-import { faqPage } from './documents/faq-page'
-import { faqQuestion } from './documents/faq-question'
-import { galleryCategory } from './documents/gallery-category'
-import { homePage } from './documents/home-page'
-import { house } from './documents/house'
-import { legalNotice } from './documents/legal-notice'
-import { pricingCategory } from './documents/pricing-category'
-import { settings } from './documents/settings'
-// Object types
-import { address } from './objects/address'
-import { extraCostItem } from './objects/extra-cost-item'
-import { formFieldConfig, formFieldConfigNoPlaceholder } from './objects/form-field-config'
-import { houseAmenity } from './objects/house-amenity'
-import { houseAmenityCategory } from './objects/house-amenity-category'
-import { houseBuilding } from './objects/house-building'
-import { houseGalleryCategory } from './objects/house-gallery-category'
-import { houseGalleryItem } from './objects/house-gallery-item'
-import { houseLocation } from './objects/house-location'
-import { houseMap } from './objects/house-map'
-import { housePhone } from './objects/house-phone'
-import { localizedImage } from './objects/localized-image'
-import { pageAction } from './objects/page-action'
-import { pricingRow } from './objects/pricing-row'
-import { socialLink } from './objects/social-link'
-
-export const documentTypes = [
+export const schemaTypes = [
+  lucideIcon,
   homePage,
   house,
   settings,
@@ -42,10 +39,7 @@ export const documentTypes = [
   amenityCategory,
   amenity,
   pricingCategory,
-  faqQuestion
-] as const
-
-const objectTypes = [
+  faqQuestion,
   localizedImage,
   houseAmenity,
   houseAmenityCategory,
@@ -60,32 +54,30 @@ const objectTypes = [
   address,
   pageAction,
   extraCostItem,
-  formFieldConfig,
-  formFieldConfigNoPlaceholder
-] as const
+  ...formFieldConfigs
+]
 
-export type DocumentTypeName = (typeof documentTypes)[number]['name']
+type SchemaType = (typeof schemaTypes)[number]
+export const documentTypes = schemaTypes.filter(
+  (schemaType): schemaType is Extract<SchemaType, { type: 'document' }> =>
+    schemaType.type === 'document'
+)
 
-/** One document each, opened directly from the desk structure. */
-export const singletonTypes: DocumentTypeName[] = [
+/** Documents the site routes on: no creating, duplicating or unpublishing. */
+export const fixedTypes = new Set([
   'settings',
   'homePage',
   'faqPage',
   'contactPage',
-  'legalNotice'
-]
-
-/** Documents the site routes on: no creating, duplicating or unpublishing. */
-export const fixedSetTypes: DocumentTypeName[] = [...singletonTypes, 'house', 'contactType']
+  'legalNotice',
+  'house',
+  'contactType'
+])
 
 /** Fixed documents and the taxonomies houses reference: no deleting. */
-export const protectedTypes: DocumentTypeName[] = [
-  ...fixedSetTypes,
+export const protectedTypes = new Set([
+  ...fixedTypes,
   'galleryCategory',
   'amenityCategory',
   'pricingCategory'
-]
-
-export const schema: { types: SchemaTypeDefinition[] } = {
-  types: [...documentTypes, ...objectTypes]
-}
+])

@@ -6,21 +6,20 @@
  * with a preview secret its user just created. See docs/rooms.md.
  */
 import { db } from '@/db'
-import { env as serverEnv } from '@/env'
 import { ROOMS_CACHE_TAG } from '@/lib/cache-control'
 import { SANITY_STUDIO_HOSTS } from '@/lib/config'
 import type { HouseStatus, SyncResponse, SyncResult } from '@/lib/rooms-sync/api'
-import { hasBearerToken } from '@/lib/rooms-sync/auth'
 import { listingStatuses, needsPurge, recordPurge, syncListing } from '@/lib/rooms-sync/sync.server'
 import { PROPERTY_IDS } from '@/lib/rooms.server'
-import { HouseIdentifierValues } from '@/lib/types'
+import { type HouseIdentifier, HouseIdentifierValues } from '@/lib/types'
 import { client } from '@/sanity/lib/client'
 import { roomAvailabilityQuery } from '@/sanity/lib/queries'
 import { urlSearchParamPreviewSecret, validatePreviewUrl } from '@sanity/preview-url-secret'
 import { createFileRoute } from '@tanstack/react-router'
-import { cache, waitUntil } from 'cloudflare:workers'
+import { cache, env, waitUntil } from 'cloudflare:workers'
 
-const NO_STORE = { 'Cache-Control': 'no-store' }
+// The dev server has no Workers Cache, whatever the types say: nothing to purge.
+const devSafeCache: Partial<typeof cache> | undefined = cache
 
 // The hosted Studios, and `sanity dev`'s, may read the response.
 const STUDIO_ORIGINS = new Set([
@@ -42,28 +41,20 @@ function describe(error: unknown): string {
   return error.cause === undefined ? error.message : `${error.message}: ${describe(error.cause)}`
 }
 
-/** Syncs every house's listing in turn; one failing leaves the others, and its own stored rooms, untouched. */
-async function syncAll(force: boolean): Promise<SyncResult[]> {
-  const results: SyncResult[] = []
-  for (const house of HouseIdentifierValues) {
-    const id = PROPERTY_IDS[house]
-    // The Japanese page: its dates are numeric, the English page's typed by hand.
-    const url = `https://shares.house/a_detail/q_${id}/`
-    const startedAt = Date.now()
-    try {
-      const result = await syncListing(db, url, { force })
-      log('info', 'listing_synced', { url, ...result, durationMs: Date.now() - startedAt })
-      results.push({ house, url, ok: true, ...result })
-    } catch (error) {
-      log('error', 'listing_sync_failed', {
-        url,
-        error: describe(error),
-        durationMs: Date.now() - startedAt
-      })
-      results.push({ house, url, ok: false, error: describe(error) })
-    }
+/** Syncs one house's listing; a failure leaves the other houses, and its own stored rooms, untouched. */
+async function syncHouse(house: HouseIdentifier, force: boolean): Promise<SyncResult> {
+  // The Japanese page: its dates are numeric, the English page's typed by hand.
+  const url = `https://shares.house/a_detail/q_${PROPERTY_IDS[house]}/`
+  const startedAt = Date.now()
+  try {
+    const result = await syncListing(db, url, { force })
+    log('info', 'listing_synced', { url, ...result, durationMs: Date.now() - startedAt })
+    return { house, url, ok: true, ...result }
+  } catch (error) {
+    const fields = { url, error: describe(error), durationMs: Date.now() - startedAt }
+    log('error', 'listing_sync_failed', fields)
+    return { house, url, ok: false, error: fields.error }
   }
-  return results
 }
 
 /**
@@ -80,8 +71,7 @@ async function purgeIfNeeded(): Promise<SyncResponse['purge']> {
   })
   if (!needed) return 'skipped'
 
-  // The dev server has no Workers Cache, so nothing to purge.
-  if (typeof cache?.purge === 'function') {
+  if (typeof devSafeCache?.purge === 'function') {
     const { success, errors } = await cache
       .purge({ tags: [ROOMS_CACHE_TAG] })
       .catch((error: unknown) => ({ success: false, errors: [error] }))
@@ -98,11 +88,38 @@ async function purgeIfNeeded(): Promise<SyncResponse['purge']> {
   return 'purged'
 }
 
-/** Syncs every listing, then purges if needed. `ok` is false when either step failed. */
-async function run(force: boolean) {
-  const results = await syncAll(force)
-  const purge = await purgeIfNeeded()
-  return { ok: results.every((result) => result.ok) && purge !== 'failed', results, purge }
+/** Site Settings' Room Availability switch, as published; on when it can't be read. */
+function isRoomAvailabilityOn() {
+  return client
+    .fetch(roomAvailabilityQuery, {}, { perspective: 'published' })
+    .catch((error: unknown) => {
+      log('error', 'settings_check_failed', { error: describe(error) })
+      return true
+    })
+}
+
+/** Syncs every house in turn, then purges if needed. */
+async function run(force: boolean): Promise<SyncResponse> {
+  const results: SyncResult[] = []
+  for (const house of HouseIdentifierValues) results.push(await syncHouse(house, force))
+  return { results, purge: await purgeIfNeeded() }
+}
+
+/**
+ * Whether the request carries `Authorization: Bearer <SYNC_TOKEN>`; always
+ * false without a token. Compares digests, so the time taken doesn't reveal
+ * how much of the token matched.
+ */
+async function hasBearerToken(request: Request) {
+  const token = env.SYNC_TOKEN
+  if (token === undefined || token === '') return false
+  const digest = async (value: string) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
+  const [given, expected] = await Promise.all([
+    digest(request.headers.get('Authorization') ?? ''),
+    digest(`Bearer ${token}`)
+  ])
+  return given.every((byte, index) => byte === expected[index])
 }
 
 /**
@@ -112,7 +129,7 @@ async function run(force: boolean) {
  * rather than the URL, it stays out of logs. Null for anyone else.
  */
 async function caller(request: Request): Promise<'schedule' | 'studio' | null> {
-  if (await hasBearerToken(request, serverEnv.SYNC_TOKEN)) {
+  if (await hasBearerToken(request)) {
     // EventBridge sends its event as the body. Left unread, the gateway would
     // forward it to `Site` after the response, which throws ("Can't read from
     // request stream after response has been sent").
@@ -128,32 +145,19 @@ async function caller(request: Request): Promise<'schedule' | 'studio' | null> {
   const url = new URL(request.url)
   url.searchParams.set(urlSearchParamPreviewSecret, secret)
   const { isValid } = await validatePreviewUrl(
-    client.withConfig({ token: serverEnv.SANITY_API_READ_TOKEN }),
+    client.withConfig({ token: env.SANITY_API_READ_TOKEN }),
     url.toString()
   )
   return isValid ? 'studio' : null
-}
-
-/**
- * Whether the published Site Settings turn room availability on. Syncs when it
- * can't tell, which does no harm.
- */
-async function isRoomAvailabilityOn() {
-  try {
-    return await client.fetch(roomAvailabilityQuery, {}, { perspective: 'published' })
-  } catch (error) {
-    log('error', 'settings_check_failed', { error: describe(error) })
-    return true
-  }
 }
 
 /** The Studio's origin may read the response, when it's one of the Studios. */
 function corsHeaders(request: Request) {
   const origin = request.headers.get('Origin')
   return {
-    ...NO_STORE,
+    'Cache-Control': 'no-store',
     Vary: 'Origin',
-    ...(origin && STUDIO_ORIGINS.has(origin) && { 'Access-Control-Allow-Origin': origin })
+    ...(origin !== null && STUDIO_ORIGINS.has(origin) && { 'Access-Control-Allow-Origin': origin })
   }
 }
 
@@ -169,11 +173,7 @@ export const Route = createFileRoute('/api/sync-rooms')({
           const statuses = await listingStatuses(db, Object.values(PROPERTY_IDS))
           const houses = HouseIdentifierValues.map((house): HouseStatus => {
             const status = statuses.get(PROPERTY_IDS[house])
-            return {
-              house,
-              syncedAt: status?.checkedAt ?? null,
-              rooms: status?.rooms ?? 0
-            }
+            return { house, syncedAt: status?.checkedAt ?? null, rooms: status?.rooms ?? 0 }
           })
           return Response.json({ houses }, { headers })
         } catch (error) {
@@ -185,10 +185,9 @@ export const Route = createFileRoute('/api/sync-rooms')({
       POST: async ({ request }) => {
         const headers = corsHeaders(request)
         const from = await caller(request)
-        if (!from) {
-          return new Response('Unauthorized', { status: 401, headers })
-        }
-        // The schedule skips while Site Settings turn room availability off. The
+        if (from === null) return new Response('Unauthorized', { status: 401, headers })
+        // The schedule skips while the published Site Settings turn room
+        // availability off (it syncs when it can't tell, which does no harm). The
         // Studio's "Sync now" always runs: it keeps Site Settings' list current,
         // and a draft that turns it on previews fresh rooms.
         if (from === 'schedule' && !(await isRoomAvailabilityOn())) {
@@ -201,9 +200,9 @@ export const Route = createFileRoute('/api/sync-rooms')({
         // EventBridge gives up on a response after 5 s; the run finishes anyway.
         const running = run(force)
         waitUntil(running)
-        const { ok, results, purge } = await running
+        const body = await running
         // EventBridge retries a 5xx.
-        const body: SyncResponse = { results, purge }
+        const ok = body.results.every((result) => result.ok) && body.purge !== 'failed'
         return Response.json(body, { status: ok ? 200 : 502, headers })
       }
     }

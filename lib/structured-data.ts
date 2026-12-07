@@ -2,10 +2,14 @@ import { assets } from '@/lib/assets'
 import type { HouseIdentifier } from '@/lib/types'
 import type { Address, HouseQueryResult, SettingsQueryResult } from '@/sanity.types'
 import { urlFor } from '@/sanity/lib/image'
-import type { Accommodation, Organization, PostalAddress, WithContext } from 'schema-dts'
+import type { Accommodation, Organization, PostalAddress, Thing, WithContext } from 'schema-dts'
 
 type House = NonNullable<HouseQueryResult>
-type Settings = SettingsQueryResult
+
+/** Structured data as a `head()` script, with `<` escaped so CMS strings can't close the script tag. */
+export function jsonLdScript(data: WithContext<Thing>) {
+  return { type: 'application/ld+json', children: JSON.stringify(data).replace(/</g, '\\u003c') }
+}
 
 /** The CMS address under schema.org's property names. */
 function toPostalAddress({ streetAddress, locality, postalCode, country }: Address): PostalAddress {
@@ -19,15 +23,18 @@ function toPostalAddress({ streetAddress, locality, postalCode, country }: Addre
 }
 
 /** The business behind every page, with contact details from the site settings. */
-export function organizationJsonLd(settings: Settings, origin: string): WithContext<Organization> {
+export function organizationJsonLd(
+  settings: SettingsQueryResult,
+  origin: string
+): WithContext<Organization> {
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     '@id': `${origin}/#organization`,
     name: 'Guest House Osaka',
     alternateName: 'ゲストハウス大阪',
-    logo: assets.logo.sho.src,
-    image: assets.openGraph.home.src,
+    logo: assets.logo.sho,
+    image: assets.openGraph.home,
     ...(settings && {
       legalName: settings.companyName,
       telephone: settings.phone,
@@ -38,7 +45,22 @@ export function organizationJsonLd(settings: Settings, origin: string): WithCont
   }
 }
 
-/** A house as a place to stay, located on the map when its coordinates are set. */
+/** Where a house is: on the map when its coordinates are set, and at its address. */
+function houseLocation(map: House['map']) {
+  return {
+    ...(map?.coordinates && {
+      geo: {
+        '@type': 'GeoCoordinates',
+        latitude: map.coordinates.lat,
+        longitude: map.coordinates.lng
+      } as const
+    }),
+    hasMap: map?.googleMapsUrl ?? undefined,
+    ...(map?.address && { address: toPostalAddress(map.address) })
+  }
+}
+
+/** A house as a place to stay. */
 export function houseJsonLd(
   { title, description, image, map, building, phone }: House,
   slug: HouseIdentifier,
@@ -52,16 +74,8 @@ export function houseJsonLd(
     name: title ?? undefined,
     description: description ?? undefined,
     image: image.asset ? urlFor(image).width(1200).height(630).fit('crop').url() : undefined,
-    ...(map?.coordinates && {
-      geo: {
-        '@type': 'GeoCoordinates',
-        latitude: map.coordinates.lat,
-        longitude: map.coordinates.lng
-      }
-    }),
-    hasMap: map?.googleMapsUrl ?? undefined,
-    logo: assets.logo[slug].src,
-    ...(map?.address && { address: toPostalAddress(map.address) }),
+    ...houseLocation(map),
+    logo: assets.logo[slug],
     numberOfRooms: building?.rooms,
     telephone: phone.international
   }

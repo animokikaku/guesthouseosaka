@@ -1,28 +1,19 @@
-import { default as InputField } from '@/components/forms/fields/input-field'
-import { default as InputGroupField } from '@/components/forms/fields/input-group-field'
-import { default as MessageField } from '@/components/forms/fields/message-field'
-import { default as PrivacyPolicyField } from '@/components/forms/fields/privacy-policy-field'
-import { default as RoomsField } from '@/components/forms/fields/rooms-field'
-import { default as SelectField } from '@/components/forms/fields/select-field'
-import { default as ToggleGroupField } from '@/components/forms/fields/toggle-group-field'
-import { createFormHook } from '@tanstack/react-form'
+import { PlacesField, PrivacyPolicyField } from '@/components/forms/fields/choice-fields'
+import { InputField, MessageField, SelectField } from '@/components/forms/fields/fields'
+import { RoomsField } from '@/components/forms/fields/rooms-field'
+import { createFormHook, getFormHookHelpers } from '@tanstack/react-form'
 
-/**
- * The app-wide form hook. Each field component self-registers its brand via
- * `fieldComponent.loose(...)` in its own module; this just assembles them so
- * `form.Field` render props expose them, typed against the field's value.
- */
-const { useAppForm, defineAppFieldGroup } = createFormHook({
+const { fieldComponent } = getFormHookHelpers()
+
+/** The forms' hook, whose `form.Field` render props expose these fields, typed against the field's value. */
+export const { useAppForm } = createFormHook({
   fieldComponents: {
-    InputField,
-    InputGroupField,
-    MessageField,
-    PrivacyPolicyField,
-    RoomsField,
-    SelectField,
-    ToggleGroupField
+    InputField: fieldComponent.loose(InputField, 'field'),
+    MessageField: fieldComponent.loose(MessageField, 'field'),
+    PlacesField: fieldComponent.loose(PlacesField, 'field'),
+    PrivacyPolicyField: fieldComponent.loose(PrivacyPolicyField, 'field'),
+    RoomsField: fieldComponent.loose(RoomsField, 'field'),
+    SelectField: fieldComponent.loose(SelectField, 'field')
   },
   formComponents: {}
 })
-
-export { useAppForm, defineAppFieldGroup }

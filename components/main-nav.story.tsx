@@ -1,6 +1,6 @@
 import { MainNav } from '@/components/main-nav'
 import messages from '@/messages/en.json'
-import { navItems } from '@/playwright/gallery/nav-items'
+import { houses } from '@/playwright/gallery/nav-items'
 import { IntlProvider } from 'use-intl'
 
 function Header({ children }: { children: React.ReactNode }) {
@@ -14,7 +14,7 @@ function Header({ children }: { children: React.ReactNode }) {
 export function Houses() {
   return (
     <Header>
-      <MainNav items={navItems()} aria-label="Main navigation" />
+      <MainNav houses={houses} aria-label="Main navigation" />
     </Header>
   )
 }
@@ -22,7 +22,7 @@ export function Houses() {
 export function NoHouses() {
   return (
     <Header>
-      <MainNav items={navItems([])} aria-label="Main navigation" />
+      <MainNav houses={[]} aria-label="Main navigation" />
     </Header>
   )
 }

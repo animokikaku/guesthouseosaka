@@ -22,6 +22,7 @@ function photo(id: string): LightboxItem {
     id,
     src: `https://cdn.sanity.io/images/p/d/${id}-1600x1200.jpg`,
     thumb: `https://cdn.sanity.io/images/p/d/${id}-56x56.jpg`,
+    thumbBlurHash: null,
     alt: `Photo ${id}`,
     width: 1600,
     height: 1200
@@ -31,7 +32,7 @@ function photo(id: string): LightboxItem {
 function renderOpen(items: LightboxItem[], value = items[0]?.id) {
   return render(
     <Lightbox.Root defaultOpen defaultValue={value}>
-      <LightboxGallery items={items} ariaLabel="Orange House" />
+      <LightboxGallery items={items} ariaLabel="Orange House" deepLinkCaption={null} />
     </Lightbox.Root>
   )
 }

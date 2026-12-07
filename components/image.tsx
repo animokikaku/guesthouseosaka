@@ -1,4 +1,3 @@
-import { transformBaseImageProps } from '@unpic/core/base'
 import { blurhashToGradientCssObject } from '@unpic/placeholder'
 import type { ComponentProps, CSSProperties } from 'react'
 import { preload as preloadResource } from 'react-dom'
@@ -21,19 +20,17 @@ export type ImageProps = Omit<ComponentProps<'img'>, 'src' | 'width' | 'height' 
   quality?: number
   /** Painted as a CSS gradient behind the image until it covers it. */
   blurHash?: string | null
-  /**
-   * The source's width in pixels. A `sizes`-driven image offers no candidate
-   * wider than it: the CDN would only scale the source up.
-   */
+  /** The source's width in pixels: a `sizes`-driven image offers no wider candidate. */
   maxWidth?: number
   /** Loads the image eagerly and preloads it from the document head. */
   preload?: boolean
   loading?: 'eager' | 'lazy'
 }
 
+const FILL_STYLE: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%' }
+
 /** The blurhash as CSS gradients; nothing for one that doesn't decode. */
-function blurHashStyle(blurHash: string | null | undefined): CSSProperties | undefined {
-  if (!blurHash) return undefined
+function blurHashStyle(blurHash: string): CSSProperties | undefined {
   try {
     return { ...blurhashToGradientCssObject(blurHash), backgroundRepeat: 'no-repeat' }
   } catch {
@@ -41,123 +38,95 @@ function blurHashStyle(blurHash: string | null | undefined): CSSProperties | und
   }
 }
 
-type Transformer = (url: string | URL, operations: { width?: number }) => string
+type Sources = { src: string; srcSet?: string; sizes?: string }
 
 /**
- * The `src`, `srcset` and `sizes` unpic builds: a fixed `width` without
- * `sizes` gets its 1x and 2x, `sizes` or `fill` gets every breakpoint up to
- * `maxWidth` for the browser to pick from.
+ * A fixed `width` and `height` without `sizes` gets its 1x and 2x candidates;
+ * `sizes` or `fill` gets every breakpoint up to `maxWidth`. Inline sources
+ * and images without a loader load as they are.
  */
-function responsiveAttributes({
+function sources({
   src,
-  transformer,
+  loader,
+  quality,
   width,
   height,
   sizes,
   fill,
   maxWidth
-}: {
-  src: string
-  transformer: Transformer
-  width?: number
-  height?: number
-  sizes?: string
-  fill?: boolean
-  maxWidth?: number
-}) {
-  const shared = { src, transformer, unstyled: true }
-  const attributes =
-    width && height && !sizes && !fill
-      ? transformBaseImageProps({ ...shared, layout: 'fixed', width, height })
-      : transformBaseImageProps({
-          ...shared,
-          layout: 'fullWidth',
-          // The source itself is the largest candidate, at its full size.
-          breakpoints: maxWidth
-            ? [...BREAKPOINTS.filter((breakpoint) => breakpoint < maxWidth), maxWidth]
-            : BREAKPOINTS,
-          sizes: sizes ?? '100vw'
-        })
+}: ImageProps): Sources {
+  if (loader === undefined || /^(?:data|blob):/.test(src)) return { src, sizes }
+  const candidate = (w: number) => `${loader({ src, width: w, quality })} ${w}w`
+  if (width !== undefined && height !== undefined && sizes === undefined && fill !== true) {
+    return {
+      src: loader({ src, width, quality }),
+      srcSet: [width, width * 2].map(candidate).join(', '),
+      sizes: `${width}px`
+    }
+  }
+  const largest = maxWidth ?? BREAKPOINTS[BREAKPOINTS.length - 1]
+  const widths = [...BREAKPOINTS.filter((w) => w < largest), largest]
   return {
-    src: String(attributes.src),
-    srcSet: attributes.srcset ? String(attributes.srcset) : undefined,
-    sizes: attributes.sizes ? String(attributes.sizes) : undefined
+    src: loader({ src, width: largest, quality }),
+    srcSet: widths.map(candidate).join(', '),
+    sizes: sizes ?? '100vw'
   }
 }
 
 /**
- * `<img>` with what this site needs on top: a `srcset` built by unpic through a
- * `loader` (images then come straight from their CDN, resized there), `fill`,
- * a blurhash placeholder, and lazy loading by default. Without a loader, or for
- * an inline source, the source is used as-is.
+ * `<img>` with a `srcset` built through a `loader` (images come straight from
+ * their CDN, resized there), `fill`, a blurhash placeholder, and lazy loading
+ * by default.
  */
-export function Image({
-  src,
-  alt,
-  width,
-  height,
-  fill,
-  loader,
-  quality,
-  sizes,
-  blurHash,
-  maxWidth,
-  preload,
-  loading,
-  fetchPriority,
-  style,
-  ...props
-}: ImageProps) {
-  // Inline sources have nothing to resize.
-  const transformer: Transformer | undefined =
-    loader && !/^(?:data|blob):/.test(src)
-      ? (url, { width: candidate }) =>
-          loader({
-            src: url.toString(),
-            // The fallback `src` asks for no width: it gets the largest.
-            width: candidate ?? maxWidth ?? BREAKPOINTS[BREAKPOINTS.length - 1],
-            quality
-          })
-      : undefined
-  const responsive =
-    transformer && responsiveAttributes({ src, transformer, width, height, sizes, fill, maxWidth })
-  const resolvedSrc = responsive?.src ?? src
-  const resolvedSizes = responsive?.sizes ?? sizes
+export function Image(props: ImageProps) {
+  const {
+    src: _src,
+    alt,
+    width,
+    height,
+    fill,
+    loader: _loader,
+    quality: _quality,
+    sizes: _sizes,
+    blurHash,
+    maxWidth: _maxWidth,
+    preload,
+    loading = 'lazy',
+    fetchPriority,
+    style,
+    ...imgProps
+  } = props
+  const resolved = sources(props)
+  const box = fill === true ? { style: FILL_STYLE } : { width, height }
+  const priority =
+    preload === true
+      ? ({ loading: 'eager', fetchPriority: 'high' } as const)
+      : { loading, fetchPriority }
 
-  if (preload) {
-    preloadResource(resolvedSrc, {
+  if (preload === true) {
+    preloadResource(resolved.src, {
       as: 'image',
-      imageSrcSet: responsive?.srcSet,
-      imageSizes: resolvedSizes,
+      imageSrcSet: resolved.srcSet,
+      imageSizes: resolved.sizes,
       fetchPriority: 'high'
     })
   }
 
   return (
     <img
-      {...props}
+      {...imgProps}
       alt={alt}
-      src={resolvedSrc}
-      srcSet={responsive?.srcSet}
-      sizes={resolvedSizes}
-      width={fill ? undefined : width}
-      height={fill ? undefined : height}
-      loading={preload ? 'eager' : (loading ?? 'lazy')}
-      fetchPriority={preload ? 'high' : fetchPriority}
+      {...resolved}
+      width={box.width}
+      height={box.height}
+      {...priority}
       decoding="async"
       style={{
         color: 'transparent',
-        ...(fill && FILL_STYLE),
-        ...blurHashStyle(blurHash),
+        ...box.style,
+        ...(typeof blurHash === 'string' ? blurHashStyle(blurHash) : undefined),
         ...style
       }}
     />
   )
-}
-
-const FILL_STYLE: CSSProperties = {
-  position: 'absolute',
-  inset: 0,
-  width: '100%',
-  height: '100%'
 }

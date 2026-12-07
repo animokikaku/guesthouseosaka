@@ -6,7 +6,6 @@ import {
   createSanityImage
 } from '@/lib/transforms/__tests__/mocks'
 import {
-  cleanGalleryAlt,
   galleryPhotoOpenGraphImage,
   toGalleryImageProps,
   toGalleryLightboxItem
@@ -22,15 +21,12 @@ function resizeOf(url: unknown) {
   }
 }
 
-describe('cleanGalleryAlt', () => {
-  it.each([null, undefined])('turns a missing alt (%s) into an empty one', (alt) => {
-    expect(cleanGalleryAlt(alt)).toBe('')
-  })
-})
-
 describe('toGalleryImageProps', () => {
   it('returns null for an image without an asset', () => {
     expect(toGalleryImageProps(createSanityImage({ asset: null }), { width: 400 })).toBeNull()
+    // A draft's gallery item before its photo is uploaded.
+    expect(toGalleryImageProps(null)).toBeNull()
+    expect(toGalleryLightboxItem({ _key: 'draft', image: null })).toBeNull()
   })
 
   it('crops to the requested size and keeps the dimensions for Image', () => {
@@ -47,34 +43,20 @@ describe('toGalleryImageProps', () => {
     })
   })
 
-  // `fill` images size from their container, so they must not pin dimensions.
-  it('can leave the dimensions to the container', () => {
-    const props = toGalleryImageProps(createSanityImage(), {
-      width: 640,
-      height: 384,
-      includeDimensions: false
-    })
-
-    expect(resizeOf(props?.src)).toEqual({ w: '640', h: '384', fit: 'crop' })
-    expect(props).toMatchObject({ width: undefined, height: undefined })
-  })
-
   it('keeps the full aspect ratio when asked not to crop', () => {
     const props = toGalleryImageProps(createSanityImage(), { fit: 'max' })
 
     expect(resizeOf(props?.src)).toEqual({ w: null, h: null, fit: 'max' })
   })
 
-  it('prefers an explicit alt over the image one', () => {
-    const props = toGalleryImageProps(createSanityImage({ alt: 'Original' }), { alt: 'Override' })
-
-    expect(props?.alt).toBe('Override')
+  it('turns a missing alt into an empty one', () => {
+    expect(toGalleryImageProps(createSanityImage({ alt: null }))?.alt).toBe('')
   })
 
   it('skips the placeholder when the image has no blurhash', () => {
     const props = toGalleryImageProps(createSanityImage({ blurHash: null }), { width: 400 })
 
-    expect(props?.blurHash).toBeUndefined()
+    expect(props?.blurHash).toBeNull()
   })
 })
 
@@ -97,7 +79,6 @@ describe('toGalleryLightboxItem', () => {
     expect(lightboxItem).toMatchObject({
       id: 'img1',
       alt: 'Bedroom view',
-      caption: 'Bedroom view',
       width: 1920,
       height: 1080
     })

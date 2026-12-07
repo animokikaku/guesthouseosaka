@@ -1,75 +1,38 @@
-/**
- * The Studio's configuration, hosted by Sanity (see docs/sanity-workflow.md).
- * It shares the site's config, locales, icons and types through `@/`.
- */
-
+/** The Studio's configuration, hosted by Sanity (see docs/sanity-workflow.md). */
 import { visionTool } from '@sanity/vision'
-import { defineConfig, defineField } from 'sanity'
+import { defineConfig } from 'sanity'
 import { internationalizedArray } from 'sanity-plugin-internationalized-array'
 import { presentationTool } from 'sanity/presentation'
 import { structureTool } from 'sanity/structure'
-
-// Go to https://www.sanity.io/docs/api-versioning to learn how API versioning works
-import { localeConfig } from '@/i18n/locales'
-import { routing } from '@/i18n/routing'
+import { localeConfig, routing } from '@/i18n/routing'
 import { SANITY_API_VERSION, SANITY_PROJECT_ID } from '@/lib/config'
 import { env } from '@/lib/env'
-import { iconMap } from '@/lib/icons'
-import { roomAvailabilityActions } from '@/studio/actions/room-availability-actions'
-import { lucideIconPicker } from '@/studio/plugins/lucide-icon-picker'
-import { resolve } from '@/studio/presentation/resolve'
+import { roomAvailabilityActions } from '@/studio/components/room-availability-actions'
+import { resolve } from '@/studio/presentation'
 import { siteUrl } from '@/studio/site-url'
-import { documentTypes, fixedSetTypes, protectedTypes, schema } from '@/studio/schemaTypes'
+import { documentTypes, fixedTypes, protectedTypes, schemaTypes } from '@/studio/schemaTypes'
 import { structure } from '@/studio/structure'
-
-const languages = routing.locales.map((locale) => ({
-  id: locale,
-  title: localeConfig[locale].label
-}))
 
 export default defineConfig({
   projectId: SANITY_PROJECT_ID,
   dataset: env.VITE_SANITY_DATASET,
-  tasks: {
-    enabled: false
-  },
-  scheduledPublishing: {
-    enabled: false
-  },
-  scheduledDrafts: {
-    enabled: false
-  },
-  releases: {
-    enabled: false
-  },
-  // Add and edit the content schema in the './schemaTypes' folder
-  schema,
+  tasks: { enabled: false },
+  scheduledPublishing: { enabled: false },
+  scheduledDrafts: { enabled: false },
+  releases: { enabled: false },
+  schema: { types: schemaTypes },
   document: {
-    actions: (prev, context) => {
-      let actions = prev
-
-      // Remove delete action for protected document types
-      if (protectedTypes.some((type) => type === context.schemaType)) {
-        actions = actions.filter(({ action }) => action !== 'delete')
-      }
-
-      // Remove duplicate and unpublish actions for singletons/fixed document sets
-      if (fixedSetTypes.some((type) => type === context.schemaType)) {
-        actions = actions.filter(({ action }) => action !== 'duplicate' && action !== 'unpublish')
-      }
-
-      return actions
-    },
-    // Site Settings' Room Availability field: show or hide, and sync now
-    unstable_fieldActions: (prev, context) =>
-      context.documentType === 'settings' ? [...roomAvailabilityActions, ...prev] : prev,
-    // Hide certain types from the "Create new document" menu
-    newDocumentOptions: (prev) => {
-      return prev.filter(({ templateId }) => !fixedSetTypes.some((type) => type === templateId))
-    }
+    actions: (prev, { schemaType }) =>
+      prev.filter(
+        ({ action }) =>
+          !(action === 'delete' && protectedTypes.has(schemaType)) &&
+          !((action === 'duplicate' || action === 'unpublish') && fixedTypes.has(schemaType))
+      ),
+    unstable_fieldActions: (prev, { documentType }) =>
+      documentType === 'settings' ? [...roomAvailabilityActions, ...prev] : prev,
+    newDocumentOptions: (prev) => prev.filter(({ templateId }) => !fixedTypes.has(templateId))
   },
   plugins: [
-    lucideIconPicker({ icons: iconMap }),
     structureTool({ structure }),
     ...(process.env.NODE_ENV === 'development'
       ? [visionTool({ defaultApiVersion: SANITY_API_VERSION })]
@@ -88,28 +51,19 @@ export default defineConfig({
           }),
       previewUrl: {
         initial: siteUrl,
-        previewMode: {
-          enable: '/api/draft-mode/enable',
-          disable: '/api/draft-mode/disable'
-        }
+        previewMode: { enable: '/api/draft-mode/enable', disable: '/api/draft-mode/disable' }
       },
       resolve
     }),
     internationalizedArray({
-      languages,
+      languages: routing.locales.map((id) => ({ id, title: localeConfig[id].label })),
       defaultLanguages: [routing.defaultLocale],
-      languageFilter: {
-        documentTypes: documentTypes.map(({ name }) => name)
-      },
+      languageFilter: { documentTypes: documentTypes.map(({ name }) => name) },
       fieldTypes: [
         'string',
         'text',
-        defineField({
-          name: 'stringArray',
-          type: 'array',
-          of: [{ type: 'string' }]
-        }),
-        defineField({
+        { name: 'stringArray', type: 'array', of: [{ type: 'string' }] },
+        {
           name: 'portableText',
           type: 'array',
           of: [
@@ -133,7 +87,7 @@ export default defineConfig({
               ]
             }
           ]
-        })
+        }
       ]
     })
   ]

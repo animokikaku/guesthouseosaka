@@ -6,14 +6,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { localeConfig } from '@/i18n/locales'
-import { LOCALE_COOKIE, routing } from '@/i18n/routing'
+import { LOCALE_COOKIE, localeConfig, routing } from '@/i18n/routing'
 import { useNavigate } from '@tanstack/react-router'
 import { Languages } from 'lucide-react'
 import { hasLocale, useLocale, useTranslations } from 'use-intl'
 import { useTransition } from 'react'
-
-const languages = routing.locales.map((code) => ({ code, label: localeConfig[code].label }))
 
 /** Shows the current language name from `md` up; an icon-only button below. */
 export function LanguageSwitcher() {
@@ -57,9 +54,9 @@ export function LanguageSwitcher() {
       />
       <DropdownMenuContent align="end" disableAnchorTracking positionMethod="fixed">
         <DropdownMenuRadioGroup onValueChange={handleValueChange} value={locale}>
-          {languages.map(({ code, label }) => (
+          {routing.locales.map((code) => (
             <DropdownMenuRadioItem key={code} lang={code} value={code} closeOnClick>
-              {label}
+              {localeConfig[code].label}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
