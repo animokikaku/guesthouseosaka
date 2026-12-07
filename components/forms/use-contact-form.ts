@@ -1,7 +1,6 @@
 import { submitContactForm } from '@/app/actions/contact.functions'
 import { useAppForm } from '@/components/forms/app-form'
 import { useTurnstileToken } from '@/components/forms/turnstile'
-import { toast } from '@/components/ui/toast'
 import { CONTACT_EMAIL } from '@/lib/config'
 import {
   createContactFormSchema,
@@ -129,6 +128,8 @@ export function useContactForm(props: ContactFormProps, rooms: RoomOption[]) {
     onSubmit: async ({ validatorOutputs: [payload] }) => {
       // Submission only runs once the validator has produced the payload.
       if (payload === undefined) throw new Error(`The ${type} form submitted without its payload.`)
+      // Loaded here, like the layout's Toaster, so no page preloads the toast code.
+      const { toast } = await import('@/components/ui/toast')
       return await toast.promise(send(payload), {
         loading: { title: t('sending') },
         success: {

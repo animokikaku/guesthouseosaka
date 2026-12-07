@@ -135,13 +135,6 @@ type ModuleInfo = {
 }
 type ModuleGraph = { getModuleInfo(id: string): ModuleInfo | null }
 
-/** The lazily loaded modules only draft mode renders. */
-const draftModeEntries = new Set(
-  ['components/draft-mode.tsx', 'components/optimistic-array.live.tsx'].map((file) =>
-    path.resolve(file)
-  )
-)
-
 /** Every module reachable from `start` through `next`. */
 function reach(graph: ModuleGraph, start: Iterable<string>, next: (info: ModuleInfo) => string[]) {
   const seen = new Set(start)
@@ -153,32 +146,33 @@ function reach(graph: ModuleGraph, start: Iterable<string>, next: (info: ModuleI
 }
 
 /**
- * Tells whether a module of the client graph is loaded only behind a draft
- * mode entry, so chunk groups can leave it out: merged with code visitors
- * load, it pulls Visual Editing into their pages. Walks up to the graph's
- * entries on the first call, then forward from them without entering draft
- * mode entries.
+ * Tells whether a module of the client graph loads only through a lazy import
+ * (`React.lazy`, such as the Toaster or draft mode), not with a route, so chunk
+ * groups can leave it out: merged with what a route preloads, it would ship
+ * with every page, and with draft mode, pull Visual Editing into visitors'
+ * pages. Walks up to the graph's entries on the first call, then forward from
+ * them through static imports and TanStack Router's route splits.
  */
-function createDraftModeOnlyCheck() {
-  let visitorModules: Set<string> | undefined
+function createLazyOnlyCheck() {
+  let routeModules: Set<string> | undefined
   return (id: string, graph: ModuleGraph) => {
-    visitorModules ??= reach(
+    routeModules ??= reach(
       graph,
       [...reach(graph, [id], (info) => [...info.importers, ...info.dynamicImporters])].filter(
         (module) => graph.getModuleInfo(module)?.isEntry === true
       ),
-      (info) =>
-        [...info.importedIds, ...info.dynamicallyImportedIds].filter(
-          (imported) => !draftModeEntries.has(imported.split('?')[0])
-        )
+      (info) => [
+        ...info.importedIds,
+        ...info.dynamicallyImportedIds.filter((imported) => imported.includes('?tsr-split='))
+      ]
     )
-    return !visitorModules.has(id)
+    return !routeModules.has(id)
   }
 }
 
 export default defineConfig(() => {
   const deployEnv = readDeployEnv()
-  const isDraftModeOnly = createDraftModeOnlyCheck()
+  const isLazyOnly = createLazyOnlyCheck()
 
   return {
     server: { port: 3000 },
@@ -194,15 +188,17 @@ export default defineConfig(() => {
               // which cost a round trip each before hydration. One group
               // merges modules shared by several chunks; `entriesAware` keeps
               // a module with the routes that load it. Merging leftovers up to
-              // 50 KB cut pages to ~20 files, but can merge visitors' code with
-              // draft-mode-only code, so that code stays out of the group.
+              // 30 KB cuts pages to ~25 files; at 50 KB, pages also loaded other
+              // routes' code (the gallery lightbox, the rooms drawer) for ~50 KB
+              // more JS. Merging can also join a route's code with code that
+              // loads lazily, preloading it, so that code stays out of the group.
               codeSplitting: {
                 groups: [
                   {
-                    name: (id, context) => (isDraftModeOnly(id, context) ? null : 'shared'),
+                    name: (id, context) => (isLazyOnly(id, context) ? null : 'shared'),
                     minShareCount: 2,
                     entriesAware: true,
-                    entriesAwareMergeThreshold: 50_000
+                    entriesAwareMergeThreshold: 30_000
                   }
                 ]
               },

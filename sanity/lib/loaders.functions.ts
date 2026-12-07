@@ -1,14 +1,13 @@
-import { routing } from '@/i18n/routing'
 import { cacheHeaders, cacheTags, ROOMS_CACHE_TAG } from '@/lib/cache-control'
 import { getRoomAvailability, getRoomsByHouse } from '@/lib/rooms.server'
 import { toHouseNavItems } from '@/lib/transforms/nav'
-import { ContactTypeValues, HouseIdentifierValues } from '@/lib/types'
-import { z } from '@/lib/zod'
-import { createMiddleware, createServerFn } from '@tanstack/react-start'
+import type { ContactType, HouseIdentifier } from '@/lib/types'
+import { createMiddleware, createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getResponseHeader, setResponseHeaders } from '@tanstack/react-start/server'
 import { LOADER_CONTENT_TYPES as TYPES } from './content-types'
 import { isDraftModeEnabled } from './draft-mode.server'
 import { sanityFetch } from './fetch.server'
+import * as input from './loader-input.server'
 import {
   contactPageQuery,
   contactTypeQuery,
@@ -23,6 +22,7 @@ import {
   pricingCategoriesQuery,
   settingsQuery
 } from './queries'
+import type { Locale } from 'use-intl'
 
 /*
  * One GET server function per route, each running a fixed set of queries: a
@@ -44,10 +44,19 @@ const cacheable = (types: readonly string[], extraTags: readonly string[] = []) 
     return result
   })
 
-const localeSchema = z.enum(routing.locales)
-const byLocale = z.object({ locale: localeSchema })
-const byHouse = z.object({ locale: localeSchema, house: z.enum(HouseIdentifierValues) })
-const byContactType = z.object({ locale: localeSchema, slug: z.enum(ContactTypeValues) })
+/*
+ * Start runs validators only on the server, but a schema passed to
+ * `.validator()` would still ship zod to every page. Server-only functions
+ * keep the schemas out of the client build; their parameter types are what
+ * the client may send.
+ */
+const byLocale = createServerOnlyFn((data: { locale: Locale }) => input.byLocale.parse(data))
+const byHouse = createServerOnlyFn((data: { locale: Locale; house: HouseIdentifier }) =>
+  input.byHouse.parse(data)
+)
+const byContactType = createServerOnlyFn((data: { locale: Locale; slug: ContactType }) =>
+  input.byContactType.parse(data)
+)
 
 export const getLocaleLayout = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.localeLayout)])
