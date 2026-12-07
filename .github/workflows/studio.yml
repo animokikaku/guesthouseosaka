@@ -13,7 +13,6 @@ on:
     paths:
       - 'studio/**'
       # What the Studio imports from the site.
-      - 'i18n/locales.ts'
       - 'i18n/routing.ts'
       - 'lib/assets.ts'
       - 'lib/config.ts'

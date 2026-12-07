@@ -58,7 +58,7 @@ export function WithRooms() {
 
 /*
  * The worst realistic houses, behind a toggle (`?data=`). Sanity sets no
- * length on a house's title or description (studio/schemaTypes/documents/house.ts),
+ * length on a house's title or description (studio/schemaTypes/house.tsx),
  * so: a long translated title, a description an editor pasted in full, a
  * house with no title or image yet, and the longest badge (French, plural).
  */

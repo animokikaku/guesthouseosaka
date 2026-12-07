@@ -1,5 +1,5 @@
 import { HouseSection, type House } from '@/components/house/house-section'
-import { OptimisticArray } from '@/components/optimistic-array'
+import { hasItems, OptimisticArray } from '@/components/optimistic-array'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ResponsiveModal } from '@/components/ui/responsive-modal'
@@ -23,7 +23,7 @@ export function HouseAmenities({ house }: Props) {
       value={house.amenityCategories}
       select={(document: { amenityCategories?: Category[] }) => document.amenityCategories}
     >
-      {(categories) => <Amenities house={house} categories={categories ?? []} />}
+      {(categories) => <Amenities house={house} categories={(categories ?? []).filter(hasItems)} />}
     </OptimisticArray>
   )
 }

@@ -198,10 +198,12 @@ function ContactFormCard({
 
   return (
     <Card className="mx-auto w-full sm:max-w-2xl">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description !== null && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
+      {(title !== '' || description !== null) && (
+        <CardHeader>
+          {title !== '' && <CardTitle>{title}</CardTitle>}
+          {description !== null && <CardDescription>{description}</CardDescription>}
+        </CardHeader>
+      )}
       <CardContent>
         <form
           id={formId}

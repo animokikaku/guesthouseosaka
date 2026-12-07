@@ -2,7 +2,10 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 import { RESEND_MOCK_BASE_URL } from './e2e/mocks/resend'
 
 export const CI = Boolean(process.env.CI)
-const baseURL = process.env.BASE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`
+// An empty variable counts as unset.
+const BASE_URL = process.env.BASE_URL === '' ? undefined : process.env.BASE_URL
+const PORT = process.env.PORT === '' ? undefined : process.env.PORT
+const baseURL = BASE_URL ?? `http://localhost:${PORT ?? 3000}`
 const realEmail = process.env.E2E_REAL_EMAIL === '1'
 
 /** What the E2E and component suites share. */
@@ -49,7 +52,7 @@ const buildAndStart = (command: string) => ({
  * inbox with the key from `.env`.
  */
 function webServer(): PlaywrightTestConfig['webServer'] {
-  if (process.env.BASE_URL !== undefined) return undefined
+  if (BASE_URL !== undefined) return undefined
   if (realEmail) return buildAndStart('DEPLOY_ENV=preview bun run build')
   return [
     {

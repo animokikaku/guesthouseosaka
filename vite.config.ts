@@ -21,7 +21,8 @@ const deployEnvs = ['development', 'preview', 'production'] as const
  * loads `.env`, where a `VITE_*` there would lose.
  */
 function readDeployEnv() {
-  const value = process.env.DEPLOY_ENV ?? 'development'
+  const value =
+    process.env.DEPLOY_ENV === '' ? 'development' : (process.env.DEPLOY_ENV ?? 'development')
   const deployEnv = deployEnvs.find((name) => name === value)
   if (deployEnv === undefined) {
     throw new Error(`DEPLOY_ENV must be one of ${deployEnvs.join(', ')}, got "${value}"`)

@@ -5,7 +5,7 @@ import {
   type PhotoNavigate,
   useLightboxUrlState
 } from '@/components/gallery/use-lightbox-url-state'
-import { OptimisticArray } from '@/components/optimistic-array'
+import { hasItems, OptimisticArray } from '@/components/optimistic-array'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Lightbox } from '@/components/ui/lightbox'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
@@ -60,7 +60,9 @@ export function GalleryPageContent(props: GalleryPageContentProps) {
           document.galleryCategories
         }
       >
-        {(categories) => <GalleryBody {...props} categories={categories ?? []} />}
+        {(categories) => (
+          <GalleryBody {...props} categories={(categories ?? []).filter(hasItems)} />
+        )}
       </OptimisticArray>
     </div>
   )

@@ -35,6 +35,12 @@ export function reduceOptimisticArray<TItem extends { _key: string }, TDocument>
 }
 
 /**
+ * False for a category the Studio just added: it arrives raw, without `items`, until the query
+ * refetches. The queries drop empty categories too.
+ */
+export const hasItems = (category: { items?: unknown }) => Array.isArray(category.items)
+
+/**
  * Renders an array field, applying Studio edits to it as they happen while the
  * page is open in Presentation. Outside draft mode it renders the value as is,
  * so regular visitors never load Visual Editing's optimistic-update machinery.
