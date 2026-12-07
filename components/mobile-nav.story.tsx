@@ -1,6 +1,6 @@
 import { MobileNav } from '@/components/mobile-nav'
 import messages from '@/messages/en.json'
-import { navItems } from '@/playwright/gallery/nav-items'
+import { houses } from '@/playwright/gallery/nav-items'
 import { IntlProvider } from 'use-intl'
 
 function Header({ children }: { children: React.ReactNode }) {
@@ -14,7 +14,7 @@ function Header({ children }: { children: React.ReactNode }) {
 export function Houses() {
   return (
     <Header>
-      <MobileNav items={navItems()} />
+      <MobileNav houses={houses} className="flex" />
     </Header>
   )
 }
@@ -22,7 +22,7 @@ export function Houses() {
 export function NoHouses() {
   return (
     <Header>
-      <MobileNav items={navItems([])} />
+      <MobileNav houses={[]} className="flex" />
     </Header>
   )
 }

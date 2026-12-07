@@ -1,55 +1,40 @@
 import { isHouseIdentifier, type HouseIdentifier } from '@/lib/types'
 
-interface HouseColorVariants {
-  divider: string
-  accent: string
-  text: string
-  /** Text color for the active link in HousesNav. */
-  activeText: string
-  toggleSvg: string
-}
-
-export interface HouseCardStyles {
-  text: string
-  headerBg: string
-  border: string
-}
-
-const HOUSE_THEMES: Record<HouseIdentifier, string> = {
+const THEMES: Record<HouseIdentifier, string> = {
   orange: 'orange',
   apple: 'red',
   lemon: 'yellow'
 }
 
+/** The `theme-*` class suffix for a route's house, `default` outside one. */
 export function getHouseTheme(house: string | undefined) {
-  return isHouseIdentifier(house) ? HOUSE_THEMES[house] : 'default'
+  return isHouseIdentifier(house) ? THEMES[house] : 'default'
 }
 
-export const HOUSE_COLORS: Record<HouseIdentifier, HouseColorVariants> = {
+type Classes<K extends string> = Record<HouseIdentifier, Record<K, string>>
+
+export const HOUSE_COLORS: Classes<'divider' | 'accent' | 'text' | 'activeText'> = {
   apple: {
     divider: 'bg-red-600 dark:bg-red-500',
     accent: 'bg-red-600/50',
     text: 'text-red-600',
-    activeText: 'data-[active=true]:text-red-600 dark:data-[active=true]:text-red-500',
-    toggleSvg: 'data-pressed:*:[svg]:fill-red-500 data-pressed:*:[svg]:stroke-red-500'
+    activeText: 'data-[active=true]:text-red-600 dark:data-[active=true]:text-red-500'
   },
   lemon: {
     divider: 'bg-yellow-400 dark:bg-yellow-500',
     accent: 'bg-yellow-600/50',
     text: 'text-yellow-600',
-    activeText: 'data-[active=true]:text-yellow-400 dark:data-[active=true]:text-yellow-500',
-    toggleSvg: 'data-pressed:*:[svg]:fill-yellow-500 data-pressed:*:[svg]:stroke-yellow-500'
+    activeText: 'data-[active=true]:text-yellow-400 dark:data-[active=true]:text-yellow-500'
   },
   orange: {
     divider: 'bg-orange-500 dark:bg-orange-600',
     accent: 'bg-orange-600/50',
     text: 'text-orange-600',
-    activeText: 'data-[active=true]:text-orange-600 dark:data-[active=true]:text-orange-500',
-    toggleSvg: 'data-pressed:*:[svg]:fill-orange-500 data-pressed:*:[svg]:stroke-orange-500'
+    activeText: 'data-[active=true]:text-orange-600 dark:data-[active=true]:text-orange-500'
   }
 }
 
-export const HOUSE_CARD_STYLES: Record<HouseIdentifier, HouseCardStyles> = {
+export const HOUSE_CARD_STYLES: Classes<'text' | 'headerBg' | 'border'> = {
   orange: {
     text: 'text-orange-700 dark:text-orange-400',
     headerBg:

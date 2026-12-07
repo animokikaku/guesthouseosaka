@@ -1,5 +1,3 @@
-import { GalleryModalCloseButton } from '@/components/gallery/gallery-back-button'
-import { GalleryModal } from '@/components/gallery/gallery-modal'
 import { GalleryPageContent } from '@/components/gallery/gallery-page-content'
 import { PageEmptyStateSection } from '@/components/page-empty-state'
 import { validateGallerySearch } from '@/lib/gallery-search'
@@ -38,33 +36,29 @@ function GalleryModalRoute() {
   }
 
   return (
-    <GalleryModal house={house} title={data.title ?? ''}>
-      <GalleryPageContent
-        documentId={data._id}
-        documentType={data._type}
-        galleryCategories={data.galleryCategories}
-        title={data.title ?? ''}
-        backButton={<GalleryModalCloseButton />}
-        photo={photo}
-        onPhotoNavigate={(nextPhoto, { replace, state }) =>
-          void navigate({
-            to: '/$locale/$house/photos',
+    <GalleryPageContent
+      view="modal"
+      house={house}
+      gallery={data}
+      photo={photo}
+      onPhotoNavigate={(nextPhoto, { replace, state }) =>
+        void navigate({
+          to: '/$locale/$house/photos',
+          params: { locale, house },
+          search: { photo: nextPhoto },
+          // Without its mask, the route would redirect to the full page.
+          mask: {
+            to: '/$locale/$house/gallery',
             params: { locale, house },
-            search: { photo: nextPhoto },
-            // Without its mask, the route would redirect to the full page.
-            mask: {
-              to: '/$locale/$house/gallery',
-              params: { locale, house },
-              search: { photo: nextPhoto }
-            },
-            replace,
-            state,
-            resetScroll: false,
-            // The lightbox runs its own transitions.
-            viewTransition: false
-          })
-        }
-      />
-    </GalleryModal>
+            search: { photo: nextPhoto }
+          },
+          replace,
+          state,
+          resetScroll: false,
+          // The lightbox runs its own transitions.
+          viewTransition: false
+        })
+      }
+    />
   )
 }

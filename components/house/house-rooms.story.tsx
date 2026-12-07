@@ -38,7 +38,12 @@ function Page({ children, locale = 'en' }: { children: React.ReactNode; locale?:
 export function WithRooms() {
   return (
     <Page>
-      <HouseRooms house="orange" rooms={rooms} note="Rent + management and common fees" />
+      <HouseRooms
+        house="orange"
+        rooms={rooms}
+        note="Rent + management and common fees"
+        pricesFrom={false}
+      />
     </Page>
   )
 }
@@ -47,7 +52,7 @@ export function WithRooms() {
 export function French() {
   return (
     <Page locale="fr">
-      <HouseRooms house="orange" rooms={rooms} pricesFrom />
+      <HouseRooms house="orange" rooms={rooms} note={null} pricesFrom />
     </Page>
   )
 }
@@ -55,7 +60,12 @@ export function French() {
 export function FullyBooked() {
   return (
     <Page>
-      <HouseRooms house="orange" rooms={{ today: '2026-11-22', available: [], upcoming: [] }} />
+      <HouseRooms
+        house="orange"
+        rooms={{ today: '2026-11-22', available: [], upcoming: [] }}
+        note={null}
+        pricesFrom={false}
+      />
     </Page>
   )
 }

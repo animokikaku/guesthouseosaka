@@ -1,13 +1,13 @@
 // @vitest-environment node
 
-import { toContactFormConfig, toFormFieldsConfig } from '../form'
+import { toContactFormConfig } from '../form'
 import { createContactType, createContactTypeFields } from './mocks'
 
-describe('toFormFieldsConfig', () => {
+describe('toContactFormConfig fields', () => {
   it('transforms all fields from input', () => {
     const fields = createContactTypeFields()
 
-    const result = toFormFieldsConfig(fields)
+    const result = toContactFormConfig(createContactType({ fields })).fields
 
     expect(Object.keys(result)).toHaveLength(11)
     // Verify each field is transformed with its label
@@ -20,7 +20,7 @@ describe('toFormFieldsConfig', () => {
   it('preserves placeholder and description values', () => {
     const fields = createContactTypeFields()
 
-    const result = toFormFieldsConfig(fields)
+    const result = toContactFormConfig(createContactType({ fields })).fields
 
     // Fields with placeholders should preserve them
     expect(result.stayDuration.placeholder).toBe(fields.stayDuration?.placeholder)
@@ -33,7 +33,7 @@ describe('toFormFieldsConfig', () => {
   it('falls back to an empty label when a field config is missing', () => {
     const fields = { ...createContactTypeFields(), hour: null }
 
-    const result = toFormFieldsConfig(fields)
+    const result = toContactFormConfig(createContactType({ fields })).fields
 
     expect(result.hour).toEqual({ label: '', placeholder: undefined, description: undefined })
   })

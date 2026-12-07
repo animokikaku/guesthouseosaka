@@ -109,7 +109,7 @@ add `STRICT` to any new table in the generated SQL.
 In the Studio, **Site Settings** heads the **Room Availability** field, in its
 **Vacancies** tab, as it heads the others
 (`studio/components/room-availability-input.tsx`). Its **…**
-menu (`studio/actions/room-availability-actions.ts`, ahead of the Studio's
+menu (`studio/components/room-availability-actions.ts`, ahead of the Studio's
 copy and paste) has:
 
 - **Show on the site / Hide from the site:** sets the field in the draft, so

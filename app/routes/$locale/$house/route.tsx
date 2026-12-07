@@ -1,4 +1,4 @@
-import { LocaleNotFound } from '@/components/locale-not-found'
+import { LocaleNotFound } from '@/components/error-pages'
 import { isHouseIdentifier } from '@/lib/types'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 

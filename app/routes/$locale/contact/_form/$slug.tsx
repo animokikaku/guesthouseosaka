@@ -1,6 +1,4 @@
 import { ContactForm } from '@/components/forms/contact-form'
-import { MoveInForm } from '@/components/forms/move-in-form'
-import { TourForm } from '@/components/forms/tour-form'
 import { PageEmptyState } from '@/components/page-empty-state'
 import { canonicalLink } from '@/lib/metadata'
 import { toContactFormConfig } from '@/lib/transforms/form'
@@ -37,27 +35,29 @@ function ContactTypePage() {
   const { slug } = Route.useParams()
   const { room, house } = Route.useSearch()
   const { contactType, rooms } = Route.useLoaderData()
-  const { houseTitles, settings } = localeRoute.useLoaderData()
+  const { houses: houseTitles, settings } = localeRoute.useLoaderData()
 
   if (!contactType || houseTitles.length === 0) {
     return <PageEmptyState />
   }
 
-  const config = toContactFormConfig(contactType)
+  const form = { ...toContactFormConfig(contactType), houseTitles }
+  // Keyed by tab: each tab starts its own form, not the last tab's values and errors.
   switch (slug) {
     case 'tour':
-      return <TourForm {...config} houseTitles={houseTitles} />
+      return <ContactForm key={slug} {...form} kind="tour" />
     case 'move-in':
       return (
-        <MoveInForm
-          {...config}
-          houseTitles={houseTitles}
+        <ContactForm
+          key={slug}
+          {...form}
+          kind="move-in"
           // Site Settings' Room Availability field, which draft mode previews.
-          rooms={settings?.roomAvailability ? rooms : null}
+          rooms={settings?.roomAvailability === true ? rooms : null}
           room={room}
         />
       )
     case 'other':
-      return <ContactForm {...config} houseTitles={houseTitles} house={house} />
+      return <ContactForm key={slug} {...form} kind="other" house={house} />
   }
 }

@@ -20,7 +20,10 @@ const houses = (
   title,
   description,
   image: {
-    asset: { _ref: `image-${String(index + 1).repeat(24)}-1200x800-jpg`, _type: 'reference' },
+    asset: {
+      _ref: `image-${String(index + 1).repeat(24)}-1200x800-jpg`,
+      _type: 'reference'
+    },
     hotspot: null,
     crop: null,
     alt: title,
@@ -55,7 +58,7 @@ export function WithRooms() {
 
 /*
  * The worst realistic houses, behind a toggle (`?data=`). Sanity sets no
- * length on a house's title or description (studio/schemaTypes/documents/house.ts),
+ * length on a house's title or description (studio/schemaTypes/house.tsx),
  * so: a long translated title, a description an editor pasted in full, a
  * house with no title or image yet, and the longest badge (French, plural).
  */
@@ -68,7 +71,12 @@ const worstHouses: House[] = [
     description:
       'Un grand salon de style japonais, une cuisine équipée ouverte à tous, des chambres privées meublées, le Wi-Fi par fibre optique et une laverie gratuite, à huit minutes à pied de la gare de Tamatsukuri sur la ligne circulaire JR Osaka.'
   },
-  { ...houses[1], title: null, description: null, image: { ...houses[1].image, asset: null } },
+  {
+    ...houses[1],
+    title: null,
+    description: null,
+    image: { ...houses[1].image, asset: null }
+  },
   { ...houses[2], title: 'Lemon', description: 'Namba.' }
 ]
 
@@ -101,7 +109,7 @@ export function WorstCase() {
     >
       <main className="mx-auto max-w-5xl p-6">
         <Collection
-          houses={dataset === 'Demo' ? houses : dataset === 'One' ? [houses[0]] : worstHouses}
+          houses={{ Demo: houses, One: [houses[0]], 'Worst case': worstHouses }[dataset]}
           rooms={dataset === 'Worst case' ? worstRooms : rooms}
         />
       </main>

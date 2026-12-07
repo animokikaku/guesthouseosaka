@@ -1,5 +1,4 @@
-import { LegalNoticeDialog } from '@/components/legal-notice-dialog'
-import { LegalNoticeProvider } from '@/components/legal-notice-context'
+import { LegalNoticeContext, LegalNoticeDialog } from '@/components/legal-notice-dialog'
 import messages from '@/messages/en.json'
 import { IntlProvider } from 'use-intl'
 import { useState } from 'react'
@@ -62,7 +61,7 @@ const legalNotice = {
 function Providers({ children }: { children: React.ReactNode }) {
   return (
     <IntlProvider locale="en" messages={messages} timeZone="Asia/Tokyo">
-      <LegalNoticeProvider data={legalNotice}>{children}</LegalNoticeProvider>
+      <LegalNoticeContext value={legalNotice}>{children}</LegalNoticeContext>
     </IntlProvider>
   )
 }

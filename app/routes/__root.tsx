@@ -1,4 +1,4 @@
-import { GlobalError, GlobalNotFound } from '@/components/global-fallbacks'
+import { GlobalError, GlobalNotFound } from '@/components/error-pages'
 import { routing } from '@/i18n/routing'
 import { getHouseTheme } from '@/lib/house-theme'
 import { cn } from '@/lib/utils'

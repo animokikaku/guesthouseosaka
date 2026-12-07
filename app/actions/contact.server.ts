@@ -1,13 +1,9 @@
-import {
-  GeneralInquiryEmail,
-  MoveInRequestEmail,
-  TourRequestEmail
-} from '@/components/email-template'
-import { CONTACT_EMAIL, CONTACT_EMAIL_DOMAIN } from '@/lib/config'
+import { inquiryEmail } from '@/components/email-template'
 import { env as serverEnv } from '@/env'
-import { contactFormPayloadSchema, type ContactFormPayload } from '@/lib/schemas/contact-form'
+import { CONTACT_EMAIL, CONTACT_EMAIL_DOMAIN } from '@/lib/config'
+import { createContactFormSchema, type ContactFormPayload } from '@/lib/schemas/contact-form'
 import type { HouseIdentifier } from '@/lib/types'
-import { Resend, type CreateEmailOptions } from 'resend'
+import { Resend } from 'resend'
 import { verifyTurnstileToken } from './turnstile.server'
 
 export type ContactSubmissionResult =
@@ -20,33 +16,22 @@ export interface SubmissionOrigin {
   remoteIp?: string
 }
 
-async function sendEmail(payload: CreateEmailOptions): Promise<ContactSubmissionResult> {
-  // Created per call: `env` can only be read while handling a request.
-  const { error } = await new Resend(serverEnv.RESEND_API_KEY).emails.send(payload)
+const contactFormSchema = createContactFormSchema()
 
-  if (error) {
-    console.error('Failed to send contact form email', error)
-    return { ok: false, code: 'delivery_failed' }
-  }
-
-  return { ok: true }
-}
-
-const DEFAULT_CONTACT = {
-  from: `Guest House Osaka <${CONTACT_EMAIL}>`,
-  to: (places?: HouseIdentifier[]) => {
-    if (__DEPLOY_ENV__ === 'preview') {
+/**
+ * Only the production Worker reaches the houses' inboxes: one house's own, or
+ * the shared one for several. A local preview is a production build too, so the
+ * build mode can't decide.
+ */
+function recipient(places: HouseIdentifier[]) {
+  const [house, ...others] = places
+  switch (__DEPLOY_ENV__) {
+    case 'production':
+      return others.length === 0 ? `${house}@${CONTACT_EMAIL_DOMAIN}` : CONTACT_EMAIL
+    case 'preview':
       return 'delivered+guesthouseosaka@resend.dev'
-    }
-    // Only the production Worker reaches the houses' inboxes. A local preview
-    // is a production build too, so the build mode can't decide.
-    if (__DEPLOY_ENV__ !== 'production') {
+    case 'development':
       return `dev@${CONTACT_EMAIL_DOMAIN}`
-    }
-    if (places?.length === 1) {
-      return `${places[0]}@${CONTACT_EMAIL_DOMAIN}`
-    }
-    return CONTACT_EMAIL
   }
 }
 
@@ -54,35 +39,23 @@ export async function submitContactForm(
   payload: ContactFormPayload,
   { turnstileToken, remoteIp }: SubmissionOrigin = {}
 ): Promise<ContactSubmissionResult> {
-  const parsedPayload = contactFormPayloadSchema.safeParse(payload)
-  if (!parsedPayload.success) {
-    return { ok: false, code: 'invalid_submission' }
-  }
-
+  const parsed = contactFormSchema.safeParse(payload)
+  if (!parsed.success) return { ok: false, code: 'invalid_submission' }
   if (!(await verifyTurnstileToken(turnstileToken, remoteIp))) {
     return { ok: false, code: 'verification_failed' }
   }
 
-  const { data } = parsedPayload.data
-
-  return sendEmail({
-    from: DEFAULT_CONTACT.from,
-    to: DEFAULT_CONTACT.to(data.places),
-    replyTo: data.account.email,
-    ...composeEmail(parsedPayload.data)
+  const { places, account } = parsed.data.data
+  // Created per call: `env` can only be read while handling a request.
+  const { error } = await new Resend(serverEnv.RESEND_API_KEY).emails.send({
+    from: `Guest House Osaka <${CONTACT_EMAIL}>`,
+    to: recipient(places),
+    replyTo: account.email,
+    ...inquiryEmail(parsed.data)
   })
-}
-
-/** The per-form-type part of the notification: its subject line and template. */
-function composeEmail({ type, data }: ContactFormPayload) {
-  const { name } = data.account
-
-  switch (type) {
-    case 'tour':
-      return { subject: `内覧希望: ${name}`, react: TourRequestEmail({ data }) }
-    case 'move-in':
-      return { subject: `入居希望: ${name}`, react: MoveInRequestEmail({ data }) }
-    case 'other':
-      return { subject: `お問い合わせ: ${name}`, react: GeneralInquiryEmail({ data }) }
+  if (error) {
+    console.error('Failed to send contact form email', error)
+    return { ok: false, code: 'delivery_failed' }
   }
+  return { ok: true }
 }

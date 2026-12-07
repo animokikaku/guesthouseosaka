@@ -12,12 +12,14 @@ type LinkTarget = {
 
 /** The public path the real `Link` renders, e.g. `/$locale/$house` → `/en/orange`. */
 function buildHref({ to = '', params = {}, search, hash }: LinkTarget) {
-  const path = to.replace(/\$(\w+)/g, (_, name: string) =>
+  const values: Partial<Record<string, string>> = params
+  const path = to.replace(/\$(\w+)/g, (_, name: string) => {
+    const value = values[name] ?? ''
     // Locales are served under their lowercase code, as `localeToPrefix` does.
-    name === 'locale' ? (params.locale ?? '').toLowerCase() : (params[name] ?? '')
-  )
+    return name === 'locale' ? value.toLowerCase() : value
+  })
   const query = search ? `?${new URLSearchParams(search).toString()}` : ''
-  return `${path}${query}${hash ? `#${hash}` : ''}`
+  return `${path}${query}${(hash ?? '') === '' ? '' : `#${hash}`}`
 }
 
 type LinkProps = LinkTarget &

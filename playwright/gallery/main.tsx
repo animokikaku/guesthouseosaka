@@ -5,48 +5,32 @@ import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 
 type Story = ComponentType<Record<string, unknown>>
-type MountParams = {
-  story: string
-  props?: Record<string, unknown>
-}
+const isStory = (value: unknown): value is Story => typeof value === 'function'
 
-function isStory(value: unknown): value is Story {
-  return typeof value === 'function'
-}
-
-const storyModules = import.meta.glob([
+const storyModules: Partial<Record<string, () => Promise<unknown>>> = import.meta.glob([
   '../../app/**/*.story.tsx',
   '../../components/**/*.story.tsx'
 ])
 
 const rootElement = document.querySelector('#root')
-
 if (!(rootElement instanceof HTMLElement)) {
   throw new Error('The component gallery requires a #root element.')
 }
 
 let root: Root | undefined
 
-window.mount = async ({ story, props = {} }: MountParams) => {
+/** Mounts `<path>/<Export>`, the story `Export` of `<path>.story.tsx`. */
+window.mount = async ({ story, props = {} }) => {
   const separatorIndex = story.lastIndexOf('/')
-  const componentPath = story.slice(0, separatorIndex)
-  const exportName = story.slice(separatorIndex + 1)
-  const loadStoryModule = storyModules[`../../${componentPath}.story.tsx`]
+  const load = storyModules[`../../${story.slice(0, separatorIndex)}.story.tsx`]
+  if (load === undefined) throw new Error(`Unknown component story: ${story}`)
 
-  if (!loadStoryModule) {
-    throw new Error(`Unknown component story: ${story}`)
-  }
-
-  const storyModule = await loadStoryModule()
-  const descriptor =
+  const storyModule = await load()
+  const Story: unknown =
     typeof storyModule === 'object' && storyModule !== null
-      ? Object.getOwnPropertyDescriptor(storyModule, exportName)
+      ? Object.getOwnPropertyDescriptor(storyModule, story.slice(separatorIndex + 1))?.value
       : undefined
-  const Story = descriptor?.value
-
-  if (!isStory(Story)) {
-    throw new Error(`Unknown component story export: ${story}`)
-  }
+  if (!isStory(Story)) throw new Error(`Unknown component story export: ${story}`)
 
   root ??= createRoot(rootElement)
   flushSync(() => {
@@ -66,8 +50,7 @@ window.unmount = async () => {
 // Opening the gallery with `?story=<id>` mounts that story for a person to look at.
 // Tests load the page without it and call `window.mount` themselves.
 const requestedStory = new URLSearchParams(window.location.search).get('story')
-
-if (requestedStory) {
+if (requestedStory !== null) {
   window.mount({ story: requestedStory }).catch((error: unknown) => {
     rootElement.textContent = error instanceof Error ? error.message : String(error)
   })

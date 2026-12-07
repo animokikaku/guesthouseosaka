@@ -1,6 +1,4 @@
-import { HouseSectionContent, HouseSectionHeading } from '@/components/house/house-section'
-import { formatRoomDate } from '@/components/house/room-date'
-import { useRoomPrice } from '@/components/house/room-price'
+import { HouseSection } from '@/components/house/house-section'
 import { buttonVariants } from '@/components/ui/button'
 import {
   Empty,
@@ -18,69 +16,84 @@ import { CalendarClockIcon, CalendarIcon, CircleCheckIcon, DoorClosedIcon } from
 import { useFormatter, useLocale, useTranslations } from 'use-intl'
 
 /**
- * The house's "Upcoming Vacancies" section (see docs/rooms.md): its free and
- * upcoming rooms, those free now first, then the rest by date, each a link to
- * ask to move into it. A fully booked house says so instead, with a way to
- * ask about the rooms to come: the general inquiry form, with the house chosen. The badge links to `#availability`.
+ * A room's monthly price as the site writes it: "¥58,000", or as a starting
+ * price ("from ¥63,000") in a house whose prices depend on the contract.
+ */
+export function useRoomPrice() {
+  const t = useTranslations('HouseRooms')
+  const formatter = useFormatter()
+  return (price: number, from = false) => {
+    const amount = formatter.number(price, 'currency')
+    return from ? t('price_from', { price: amount }) : amount
+  }
+}
+
+/** A room's date (`YYYY-MM-DD`, in Japan) as "Dec 8", with the year only when it isn't `today`'s. */
+export function formatRoomDate(
+  formatter: ReturnType<typeof useFormatter>,
+  date: string,
+  today: string
+) {
+  return formatter.dateTime(new Date(`${date}T00:00:00+09:00`), {
+    month: 'short',
+    day: 'numeric',
+    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
+  })
+}
+
+/**
+ * The house's "Upcoming Vacancies" section (see docs/rooms.md): rooms free now,
+ * then the rest by date, each a link to ask to move into it. A fully booked
+ * house says so, with a link to the general inquiry form for the house.
  */
 export function HouseRooms({
   house,
   rooms,
   note,
-  pricesFrom = false,
+  pricesFrom,
   'data-sanity': dataSanity
 }: {
   house: HouseIdentifier
   rooms: RoomAvailability
-  /** What the prices include: the house's note, in the page's language or English. */
-  note?: string | null
+  /** What the prices include, required in the Studio but possibly unpublished. */
+  note: string | null
   /** Whether the prices are starting prices, as the house's depend on the contract. */
-  pricesFrom?: boolean
+  pricesFrom: boolean
   'data-sanity'?: string
 }) {
   const t = useTranslations('HouseRooms')
   const locale = useLocale()
+  const listed = [
+    ...rooms.available.map((room) => ({ room, free: true })),
+    ...rooms.upcoming.map((room) => ({ room, free: false }))
+  ]
 
   return (
-    <section
+    <HouseSection
       id="availability"
-      aria-labelledby="availability-title"
+      title={t('heading')}
       data-sanity={dataSanity}
       className="scroll-mt-24"
     >
-      <HouseSectionHeading id="availability-title">{t('heading')}</HouseSectionHeading>
       {hasRooms(rooms) ? (
-        <HouseSectionContent>
-          {/* The note is required in the Studio; until one is published, the rooms follow the title. */}
-          {note && <p className={TEXT_CLASS}>{note}</p>}
-          {/*
-           * As many across as fit, the rest below: every room shows, however many
-           * there are. The narrowest an item gets fits a usual name and starting
-           * price on one line (French's "Chambre 208 dès 58 000 JPY"); a longer
-           * pair puts the price under the name.
-           */}
+        <div className="space-y-6">
+          {note !== null && note !== '' && (
+            <p className="text-foreground text-base leading-relaxed">{note}</p>
+          )}
+          {/* As many across as fit; the narrowest fits French's "Chambre 208 dès 58 000 JPY" on one line. */}
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
-            {rooms.available.map((room) => (
+            {listed.map(({ room, free }) => (
               <RoomItem
                 key={room.roomNumber}
                 house={house}
                 room={room}
                 pricesFrom={pricesFrom}
-                free
-                today={rooms.today}
-              />
-            ))}
-            {rooms.upcoming.map((room) => (
-              <RoomItem
-                key={room.roomNumber}
-                house={house}
-                room={room}
-                pricesFrom={pricesFrom}
+                when={roomWhen(free, room.availableFrom)}
                 today={rooms.today}
               />
             ))}
           </ul>
-        </HouseSectionContent>
+        </div>
       ) : (
         <Empty className="border border-dashed p-8 sm:p-12">
           <EmptyHeader>
@@ -103,31 +116,29 @@ export function HouseRooms({
           </EmptyContent>
         </Empty>
       )}
-    </section>
+    </HouseSection>
   )
 }
 
-// The section's text, as the location section writes its own under its title.
-const TEXT_CLASS = 'text-foreground text-base leading-relaxed'
+type When = { kind: 'now' } | { kind: 'date'; date: string } | { kind: 'unknown' }
 
-/**
- * A room, as a link to the move-in form with its house and itself chosen: its
- * name, then what it costs a month, and when it's free under them, on a line
- * of its own so a long answer has the item's width. Outlined, every item as
- * tall as its row.
- */
+function roomWhen(free: boolean, date: string | null): When {
+  if (free) return { kind: 'now' }
+  return date === null ? { kind: 'unknown' } : { kind: 'date', date }
+}
+
+/** A room as a link to the move-in form with it chosen: its name and price, then when it's free. */
 function RoomItem({
   house,
   room,
   pricesFrom,
-  free = false,
+  when,
   today
 }: {
   house: HouseIdentifier
   room: ListedRoom
   pricesFrom: boolean
-  /** Free now, rather than from `availableFrom` (null: from a date to come). */
-  free?: boolean
+  when: When
   today: string
 }) {
   const t = useTranslations('HouseRooms')
@@ -150,11 +161,10 @@ function RoomItem({
         }
       >
         <ItemContent>
-          {/* The price goes under the name when a long name and price don't fit the item's width. */}
+          {/* The price wraps under the name when both don't fit. */}
           <ItemTitle className="flex-wrap gap-x-2 gap-y-0.5">
             <span className="whitespace-nowrap">{t('room', { number: room.roomNumber })}</span>
             {room.price !== null && (
-              // Right after the name and quieter than it, so an item is no wider than its words.
               <span
                 data-slot="room-price"
                 className="text-muted-foreground font-normal whitespace-nowrap tabular-nums"
@@ -164,7 +174,7 @@ function RoomItem({
             )}
           </ItemTitle>
           <ItemDescription>
-            <RoomDate free={free} date={room.availableFrom} today={today} />
+            <RoomDate when={when} today={today} />
           </ItemDescription>
         </ItemContent>
       </Item>
@@ -172,42 +182,38 @@ function RoomItem({
   )
 }
 
-/**
- * When a room is free, after an icon saying which kind of answer it is: a
- * check and "Available now", a calendar and the date (in Japan, with the year
- * only when it isn't this one), or a calendar with a clock and "Date TBC" for
- * a date to come. A room free now is the one in color and full ink; the others
- * keep to the description's gray. Screen readers get a date as a sentence.
- */
-function RoomDate({ free, date, today }: { free: boolean; date: string | null; today: string }) {
+// On one line, the icon keeping its size beside it.
+const ROW = 'inline-flex items-center gap-1.5 whitespace-nowrap [&>svg]:size-3.5 [&>svg]:shrink-0'
+
+/** When a room is free, after an icon; only a room free now is in full ink. */
+function RoomDate({ when, today }: { when: When; today: string }) {
   const t = useTranslations('HouseRooms')
   const formatter = useFormatter()
-  // On one line, the icon keeping its size beside it.
-  const row = 'inline-flex items-center gap-1.5 whitespace-nowrap [&>svg]:size-3.5 [&>svg]:shrink-0'
 
-  if (free) {
-    return (
-      <span className={`${row} text-foreground`}>
-        <CircleCheckIcon className="text-primary" aria-hidden="true" />
-        {t('now')}
-      </span>
-    )
+  switch (when.kind) {
+    case 'now':
+      return (
+        <span className={`${ROW} text-foreground`}>
+          <CircleCheckIcon className="text-primary" aria-hidden="true" />
+          {t('now')}
+        </span>
+      )
+    case 'unknown':
+      return (
+        <span className={ROW}>
+          <CalendarClockIcon aria-hidden="true" />
+          {t('date_unknown')}
+        </span>
+      )
+    case 'date': {
+      const formatted = formatRoomDate(formatter, when.date, today)
+      return (
+        <time dateTime={when.date} className={ROW}>
+          <CalendarIcon aria-hidden="true" />
+          <span aria-hidden="true">{formatted}</span>
+          <span className="sr-only">{t('available_from', { date: formatted })}</span>
+        </time>
+      )
+    }
   }
-  if (date === null) {
-    return (
-      <span className={row}>
-        <CalendarClockIcon aria-hidden="true" />
-        {t('date_unknown')}
-      </span>
-    )
-  }
-
-  const formatted = formatRoomDate(formatter, date, today)
-  return (
-    <time dateTime={date} className={row}>
-      <CalendarIcon aria-hidden="true" />
-      <span aria-hidden="true">{formatted}</span>
-      <span className="sr-only">{t('available_from', { date: formatted })}</span>
-    </time>
-  )
 }

@@ -50,7 +50,7 @@ export function useLightboxUrlState({
   const [openedOnLoad] = useState(() => has(photo))
   const [open, setOpen] = useState(openedOnLoad)
   // The active photo's key, which ramka takes as the item id.
-  const [value, setValue] = useState(() => (has(photo) ? photo : (keys[0] ?? '')))
+  const [value, setValue] = useState(() => (has(photo) ? photo : (keys.at(0) ?? '')))
   // Whether opening pushed the history entry the URL sits on, so closing can
   // step back off it instead of leaving it behind for Back to land on.
   const pushedRef = useRef(false)
@@ -107,6 +107,6 @@ export function useLightboxUrlState({
     /** Whether the lightbox was open on first render, as it is for a deep link. */
     openedOnLoad,
     onOpenChange: setOpen,
-    onValueChange: (key: string) => setValue(key)
+    onValueChange: setValue
   }
 }

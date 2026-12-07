@@ -12,7 +12,6 @@ import { defineConfig, type Plugin } from 'vite'
 import { z } from 'zod'
 
 const deployEnvs = ['development', 'preview', 'production'] as const
-type DeployEnv = (typeof deployEnvs)[number]
 
 /**
  * Which deployment this build is, from the shell (see the `deploy` scripts);
@@ -21,10 +20,11 @@ type DeployEnv = (typeof deployEnvs)[number]
  * `production` only for production builds. Set in `process.env` before Vite
  * loads `.env`, where a `VITE_*` there would lose.
  */
-function readDeployEnv(): DeployEnv {
-  const value = process.env.DEPLOY_ENV || 'development'
+function readDeployEnv() {
+  const value =
+    process.env.DEPLOY_ENV === '' ? 'development' : (process.env.DEPLOY_ENV ?? 'development')
   const deployEnv = deployEnvs.find((name) => name === value)
-  if (!deployEnv) {
+  if (deployEnv === undefined) {
     throw new Error(`DEPLOY_ENV must be one of ${deployEnvs.join(', ')}, got "${value}"`)
   }
   process.env.VITE_SANITY_DATASET = deployEnv === 'production' ? 'production' : 'development'
@@ -41,28 +41,6 @@ declare global {
 }
 const shellEnv = (globalThis.__buildShellEnv ??= { ...process.env })
 
-/**
- * Fails a production build that takes a public setting from `.env` rather than
- * the build's environment (Workers Builds' build variables): a laptop's local
- * keys, like Turnstile's test sitekey, would break the live contact form.
- */
-function rejectLocalPublicEnv(deployEnv: DeployEnv): Plugin {
-  return {
-    name: 'reject-local-public-env',
-    configResolved() {
-      if (deployEnv !== 'production' || !existsSync('.env')) return
-      const fromDotenv = Object.keys(parseEnv(readFileSync('.env', 'utf8'))).filter(
-        (key) => key.startsWith('VITE_') && shellEnv[key] === undefined
-      )
-      if (fromDotenv.length > 0) {
-        throw new Error(
-          `A production build took ${fromDotenv.join(', ')} from .env. Set the production values in the shell.`
-        )
-      }
-    }
-  }
-}
-
 /** The public settings Vite inlines, as plain constants the browser can't check. */
 const publicEnvSchema = z.object({
   VITE_APP_URL: z.url({ protocol: /^https?$/ }).optional(),
@@ -71,10 +49,15 @@ const publicEnvSchema = z.object({
   VITE_SANITY_DATASET: z.enum(['production', 'development'])
 })
 
-/** Fails a build on missing or malformed public settings. */
-function validatePublicEnv(): Plugin {
+/**
+ * Fails a build on missing or malformed public settings, and a production
+ * build that takes one from `.env` rather than the build's environment
+ * (Workers Builds' build variables): a laptop's local keys, like Turnstile's
+ * test sitekey, would break the live contact form.
+ */
+function checkPublicEnv(deployEnv: string): Plugin {
   return {
-    name: 'validate-public-env',
+    name: 'check-public-env',
     apply: 'build',
     configResolved({ env }) {
       const result = publicEnvSchema.safeParse(env)
@@ -83,6 +66,15 @@ function validatePublicEnv(): Plugin {
           (issue) => `  ${issue.path.join('.')}: ${issue.message}`
         )
         throw new Error(`Invalid public environment variables:\n${issues.join('\n')}`)
+      }
+      if (deployEnv !== 'production' || !existsSync('.env')) return
+      const fromDotenv = Object.keys(parseEnv(readFileSync('.env', 'utf8'))).filter(
+        (key) => key.startsWith('VITE_') && shellEnv[key] === undefined
+      )
+      if (fromDotenv.length > 0) {
+        throw new Error(
+          `A production build took ${fromDotenv.join(', ')} from .env. Set the production values in the shell.`
+        )
       }
     }
   }
@@ -98,7 +90,7 @@ function precompileMessages(): Plugin {
 
   function compile(node: unknown): unknown {
     if (typeof node === 'string') return compileMessage(node)
-    if (node && typeof node === 'object') {
+    if (typeof node === 'object' && node !== null) {
       return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, compile(value)]))
     }
     return node
@@ -134,13 +126,14 @@ function precompileMessages(): Plugin {
   }
 }
 
-type ModuleGraphNode = {
+type ModuleInfo = {
   isEntry: boolean
   importers: readonly string[]
   dynamicImporters: readonly string[]
   importedIds: readonly string[]
   dynamicallyImportedIds: readonly string[]
 }
+type ModuleGraph = { getModuleInfo(id: string): ModuleInfo | null }
 
 /** The lazily loaded modules only draft mode renders. */
 const draftModeEntries = new Set(
@@ -148,6 +141,16 @@ const draftModeEntries = new Set(
     path.resolve(file)
   )
 )
+
+/** Every module reachable from `start` through `next`. */
+function reach(graph: ModuleGraph, start: Iterable<string>, next: (info: ModuleInfo) => string[]) {
+  const seen = new Set(start)
+  for (const id of seen) {
+    const info = graph.getModuleInfo(id)
+    for (const found of info ? next(info) : []) seen.add(found)
+  }
+  return seen
+}
 
 /**
  * Tells whether a module of the client graph is loaded only behind a draft
@@ -158,27 +161,17 @@ const draftModeEntries = new Set(
  */
 function createDraftModeOnlyCheck() {
   let visitorModules: Set<string> | undefined
-
-  return (id: string, graph: { getModuleInfo(id: string): ModuleGraphNode | null }) => {
-    if (!visitorModules) {
-      const entries = new Set<string>()
-      const seen = new Set([id])
-      for (const current of seen) {
-        const info = graph.getModuleInfo(current)
-        if (!info) continue
-        if (info.isEntry) entries.add(current)
-        for (const importer of [...info.importers, ...info.dynamicImporters]) seen.add(importer)
-      }
-
-      visitorModules = new Set(entries)
-      for (const current of visitorModules) {
-        const info = graph.getModuleInfo(current)
-        if (!info) continue
-        for (const imported of [...info.importedIds, ...info.dynamicallyImportedIds]) {
-          if (!draftModeEntries.has(imported.split('?')[0])) visitorModules.add(imported)
-        }
-      }
-    }
+  return (id: string, graph: ModuleGraph) => {
+    visitorModules ??= reach(
+      graph,
+      [...reach(graph, [id], (info) => [...info.importers, ...info.dynamicImporters])].filter(
+        (module) => graph.getModuleInfo(module)?.isEntry === true
+      ),
+      (info) =>
+        [...info.importedIds, ...info.dynamicallyImportedIds].filter(
+          (imported) => !draftModeEntries.has(imported.split('?')[0])
+        )
+    )
     return !visitorModules.has(id)
   }
 }
@@ -229,7 +222,7 @@ export default defineConfig(() => {
       __DEPLOY_ENV__: JSON.stringify(deployEnv),
       // The Playwright suite's Resend stand-in (see playwright.config.ts), built
       // in: the Worker only gets the secrets env.ts requires.
-      ...(process.env.RESEND_BASE_URL && {
+      ...(process.env.RESEND_BASE_URL !== undefined && {
         'process.env.RESEND_BASE_URL': JSON.stringify(process.env.RESEND_BASE_URL)
       })
     },
@@ -240,8 +233,7 @@ export default defineConfig(() => {
       ]
     },
     plugins: [
-      rejectLocalPublicEnv(deployEnv),
-      validatePublicEnv(),
+      checkPublicEnv(deployEnv),
       // Builds and runs the server in workerd, configured by wrangler.jsonc; it
       // must come before Start's.
       cloudflare({ viteEnvironment: { name: 'ssr' } }),

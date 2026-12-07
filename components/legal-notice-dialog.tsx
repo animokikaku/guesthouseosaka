@@ -20,9 +20,10 @@ import {
   DrawerTitle,
   DrawerTrigger
 } from '@/components/ui/drawer'
-import { useLegalNotice } from '@/components/legal-notice-context'
 import { useIsMobile } from '@/hooks/use-mobile'
+import type { LegalNoticeQueryResult } from '@/sanity.types'
 import { PortableText, type PortableTextComponents } from '@portabletext/react'
+import { createContext, use, type ReactNode } from 'react'
 import { useFormatter, useTranslations } from 'use-intl'
 
 const legalContentComponents: PortableTextComponents = {
@@ -40,24 +41,25 @@ const legalContentComponents: PortableTextComponents = {
   }
 }
 
-type LegalNoticeDialogProps = {
-  children: React.ReactNode
-  onAgree?: () => void
-}
+/** The legal notice the contact forms link to, provided by their layout. */
+export const LegalNoticeContext = createContext<LegalNoticeQueryResult>(null)
 
-export function LegalNoticeDialog({ children, onAgree }: LegalNoticeDialogProps) {
+export function LegalNoticeDialog({
+  children,
+  onAgree
+}: {
+  children: ReactNode
+  onAgree?: () => void
+}) {
   const t = useTranslations('LegalNoticeDialog')
   const formatter = useFormatter()
-  const data = useLegalNotice()
+  const data = use(LegalNoticeContext)
   const isMobile = useIsMobile()
-  const title = data?.title || t('title_fallback')
-
-  // Fallback to initial policy publication date if lastUpdated is not set
-  const lastUpdated = data?.lastUpdated
-    ? new Date(data.lastUpdated)
-    : new Date('2025-12-04T00:00:00Z')
+  const cmsTitle = data?.title ?? ''
+  const title = cmsTitle === '' ? t('title_fallback') : cmsTitle
   const lastUpdatedText = t('last_updated', {
-    date: formatter.dateTime(lastUpdated, {
+    // The policy's first publication, until the CMS says otherwise.
+    date: formatter.dateTime(new Date(data?.lastUpdated ?? '2025-12-04T00:00:00Z'), {
       dateStyle: 'long'
     })
   })
@@ -70,11 +72,11 @@ export function LegalNoticeDialog({ children, onAgree }: LegalNoticeDialogProps)
 
   const content = (
     <div className="space-y-6 text-sm leading-6">
-      {data?.content ? (
+      {data?.content && (
         <div className="space-y-2">
           <PortableText value={data.content} components={legalContentComponents} />
         </div>
-      ) : null}
+      )}
     </div>
   )
 
@@ -88,13 +90,13 @@ export function LegalNoticeDialog({ children, onAgree }: LegalNoticeDialogProps)
             <DrawerDescription>{lastUpdatedText}</DrawerDescription>
           </DrawerHeader>
           <DrawerBody>{content}</DrawerBody>
-          {onAgree ? (
+          {onAgree && (
             <DrawerFooter>
               <DrawerClose render={<Button onClick={onAgree} className="w-full" />}>
                 {t('agree_button')}
               </DrawerClose>
             </DrawerFooter>
-          ) : null}
+          )}
         </DrawerContent>
       </Drawer>
     )

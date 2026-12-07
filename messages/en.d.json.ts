@@ -2,21 +2,14 @@
 // See: https://next-intl.dev/docs/workflows/typescript#messages-arguments
 
 declare const messages: {
-  "FAQAccordion": {
+  "FAQ": {
     "floors_and_rooms": {
       "format": "<floorsTag>{floors}-story building</floorsTag> with <roomsTag>{rooms} rooms</roomsTag>."
-    }
-  },
-  "FAQExtraCostsCards": {
-    "go_to_house": "Go to {house}"
-  },
-  "FAQContactTable": {
+    },
     "from_overseas": "From overseas",
+    "go_to_house": "Go to {house}",
     "house": "House",
     "within_japan": "Within Japan"
-  },
-  "CategoryGrid": {
-    "photo_count": "{count, plural, one {# photo} other {# photos}}"
   },
   "DraftModeIndicator": {
     "exit": "Exit preview",
@@ -27,20 +20,14 @@ declare const messages: {
     "retry": "Try again",
     "title": "Something went wrong"
   },
-  "GalleryModal": {
+  "Gallery": {
+    "categories_label": "Gallery categories",
     "close": "Close gallery",
+    "content_label": "Gallery content",
     "description": "Explore photos of {title}",
+    "open_image": "Open gallery image",
+    "photo_count": "{count, plural, one {# photo} other {# photos}}",
     "title": "House Gallery"
-  },
-  "GalleryGridItem": {
-    "open_image": "Open gallery image"
-  },
-  "GalleryPage": {
-    "close": "Close gallery"
-  },
-  "GalleryPageContent": {
-    "gallery_content_label": "Gallery content",
-    "gallery_title": "House Gallery"
   },
   "Lightbox": {
     "carousel": "carousel",
@@ -106,9 +93,6 @@ declare const messages: {
     "view_gallery": "Show all photos",
     "view_gallery_count": "{count, plural, one {Show all # photo} other {Show all # photos}}"
   },
-  "StickyCategoryNav": {
-    "gallery_categories_label": "Gallery categories"
-  },
   "LanguageSwitcher": {
     "aria_label": "Select language"
   },
@@ -119,11 +103,7 @@ declare const messages: {
     "title_fallback": "Privacy Policy"
   },
   "MessageField": {
-    "character_counter": "{count} / {max} characters",
-    "optional_hint": "optional"
-  },
-  "MobileHeroImage": {
-    "view_gallery": "Show all photos"
+    "character_counter": "{count} / {max} characters"
   },
   "MobileNav": {
     "home_label": "Home",
@@ -171,17 +151,14 @@ declare const messages: {
           "male": "Male"
         }
       },
-      "phone": {
-        "optional": "(optional)"
-      },
+      "optional": "(optional)",
       "privacy_policy_agreement": "By submitting this form, you agree to the <link>Privacy Policy</link>.",
       "rooms": {
         "label": "Rooms",
         "choose": "Choose rooms",
         "empty": "No rooms found.",
         "done": "Done",
-        "remove": "Remove {room}",
-        "optional": "(optional)"
+        "remove": "Remove {room}"
       },
       "stay_duration": {
         "options": {

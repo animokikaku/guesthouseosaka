@@ -5,6 +5,15 @@ export const routing = {
 
 type Locale = (typeof routing.locales)[number]
 
+/** Each locale's name in its own language, and its Open Graph code. */
+export const localeConfig: Record<Locale, { label: string; openGraph: string }> = {
+  en: { label: 'English', openGraph: 'en_US' },
+  ja: { label: '日本語', openGraph: 'ja_JP' },
+  fr: { label: 'Français', openGraph: 'fr_FR' },
+  'zh-CN': { label: '简体中文', openGraph: 'zh_CN' },
+  'zh-TW': { label: '繁體中文', openGraph: 'zh_TW' }
+}
+
 /**
  * Keep canonical BCP 47 codes internally (Sanity, hreflang, Intl) but lowercase
  * URLs: the `$locale` route parses a prefix into its locale and stringifies it

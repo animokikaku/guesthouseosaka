@@ -1,19 +1,12 @@
 {
-  "FAQAccordion": {
+  "FAQ": {
     "floors_and_rooms": {
       "format": "Bâtiment de <floorsTag>{floors} étages</floorsTag> avec <roomsTag>{rooms} chambres</roomsTag>."
-    }
-  },
-  "FAQExtraCostsCards": {
-    "go_to_house": "Aller à {house}"
-  },
-  "FAQContactTable": {
+    },
     "from_overseas": "Depuis l'étranger",
+    "go_to_house": "Aller à {house}",
     "house": "Maison",
     "within_japan": "Depuis le Japon"
-  },
-  "CategoryGrid": {
-    "photo_count": "{count, plural, one {# photo} other {# photos}}"
   },
   "DraftModeIndicator": {
     "exit": "Quitter l'aperçu",
@@ -24,20 +17,14 @@
     "retry": "Réessayer",
     "title": "Un problème est survenu"
   },
-  "GalleryModal": {
+  "Gallery": {
+    "categories_label": "Catégories de la galerie",
     "close": "Fermer la galerie",
+    "content_label": "Contenu de la galerie",
     "description": "Découvrez les photos de {title}",
+    "open_image": "Ouvrir l'image de la galerie",
+    "photo_count": "{count, plural, one {# photo} other {# photos}}",
     "title": "Galerie de la maison"
-  },
-  "GalleryGridItem": {
-    "open_image": "Ouvrir l'image de la galerie"
-  },
-  "GalleryPage": {
-    "close": "Fermer la galerie"
-  },
-  "GalleryPageContent": {
-    "gallery_content_label": "Contenu de la galerie",
-    "gallery_title": "Galerie de la maison"
   },
   "Lightbox": {
     "carousel": "carrousel",
@@ -103,9 +90,6 @@
     "view_gallery": "Afficher toutes les photos",
     "view_gallery_count": "{count, plural, one {Afficher # photo} other {Afficher les # photos}}"
   },
-  "StickyCategoryNav": {
-    "gallery_categories_label": "Catégories de la galerie"
-  },
   "LanguageSwitcher": {
     "aria_label": "Sélectionner la langue"
   },
@@ -116,11 +100,7 @@
     "title_fallback": "Politique de confidentialité"
   },
   "MessageField": {
-    "character_counter": "{count} / {max} caractères",
-    "optional_hint": "facultatif"
-  },
-  "MobileHeroImage": {
-    "view_gallery": "Afficher toutes les photos"
+    "character_counter": "{count} / {max} caractères"
   },
   "MobileNav": {
     "home_label": "Accueil",
@@ -168,17 +148,14 @@
           "male": "Homme"
         }
       },
-      "phone": {
-        "optional": "(facultatif)"
-      },
+      "optional": "(facultatif)",
       "privacy_policy_agreement": "En soumettant ce formulaire, vous acceptez la <link>Politique de confidentialité</link>.",
       "rooms": {
         "label": "Chambres",
         "choose": "Choisir des chambres",
         "empty": "Aucune chambre trouvée.",
         "done": "Terminé",
-        "remove": "Retirer {room}",
-        "optional": "(facultatif)"
+        "remove": "Retirer {room}"
       },
       "stay_duration": {
         "options": {

@@ -31,8 +31,8 @@ function ContactPage() {
           className="flex-1"
         >
           <ItemContent>
-            {title && <ItemTitle className="text-lg font-medium">{title}</ItemTitle>}
-            {description && <ItemDescription>{description}</ItemDescription>}
+            {title !== null && <ItemTitle className="text-lg font-medium">{title}</ItemTitle>}
+            {description !== null && <ItemDescription>{description}</ItemDescription>}
           </ItemContent>
           <ItemActions>
             <ChevronRightIcon className="size-4" aria-hidden />

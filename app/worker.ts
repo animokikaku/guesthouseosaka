@@ -33,12 +33,14 @@ export default {
     // Draft responses are never stored, but a draft-mode visitor must not be
     // served a cached published page either. Cookies aren't in the cache key,
     // so skip the cache for them instead of varying it on every cookie.
-    const response = hasCookie(request.headers.get('cookie'), DRAFT_MODE_COOKIE)
-      ? await ctx.exports.Site.fetch(forSite, { cache: 'no-store' })
-      : await ctx.exports.Site.fetch(forSite)
+    const isDraftMode = hasCookie(request.headers.get('cookie'), DRAFT_MODE_COOKIE)
+    const response = await ctx.exports.Site.fetch(
+      forSite,
+      isDraftMode ? { cache: 'no-store' } : undefined
+    )
 
     const location = response.headers.get('location')
-    if (!location || tracking.length === 0) return response
+    if (location === null || tracking.length === 0) return response
     const redirect = new Response(response.body, response)
     redirect.headers.set('location', withTrackingParams(location, tracking))
     return redirect

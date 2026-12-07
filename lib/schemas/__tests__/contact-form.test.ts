@@ -1,10 +1,8 @@
 // @vitest-environment node
 
 import {
-  contactFormPayloadSchema,
-  createGeneralInquirySchema,
-  createMoveInFormSchema,
-  createTourFormSchema,
+  createContactFormSchema,
+  type ContactFormPayload,
   type ValidationMessages
 } from '../contact-form'
 
@@ -33,10 +31,17 @@ const inquiry = {
 const tour = { ...inquiry, date: '2099-01-15', hour: '14:00' } as const
 const moveIn = { ...inquiry, rooms: [], date: '2099-01-15', stayDuration: '3-months' } as const
 
+const contactFormSchema = createContactFormSchema(t)
+
+/** Parses a form's data as its submission, `{ type, data }`. */
+const formSchema = (type: ContactFormPayload['type']) => ({
+  safeParse: (data: unknown) => contactFormSchema.safeParse({ type, data })
+})
+
 const forms = [
-  { name: 'tour', schema: createTourFormSchema(t), valid: tour },
-  { name: 'move-in', schema: createMoveInFormSchema(t), valid: moveIn },
-  { name: 'general inquiry', schema: createGeneralInquirySchema(t), valid: inquiry }
+  { name: 'tour', schema: formSchema('tour'), valid: tour },
+  { name: 'move-in', schema: formSchema('move-in'), valid: moveIn },
+  { name: 'general inquiry', schema: formSchema('other'), valid: inquiry }
 ]
 
 /** The submitted value with one part replaced, e.g. `{ account: { age: '0' } }`. */
@@ -53,7 +58,8 @@ function errorsOf(result: {
   error?: { issues: { path: PropertyKey[]; message: string }[] }
 }) {
   return Object.fromEntries(
-    (result.error?.issues ?? []).map((issue) => [issue.path.join('.'), issue.message])
+    // Without the submission's leading `data`, as the form's fields are named.
+    (result.error?.issues ?? []).map((issue) => [issue.path.slice(1).join('.'), issue.message])
   )
 }
 
@@ -71,25 +77,75 @@ describe.each(forms)('$name form', ({ schema, valid }) => {
   })
 
   // Every form shares these rules, so each runs against all three schemas.
-  it.each<[string, Record<string, unknown>, string, ValidationKey]>([
-    ['no house', { places: [] }, 'places', 'places_min'],
-    ['four houses', { places: ['orange', 'apple', 'lemon', 'orange'] }, 'places', 'places_max'],
-    ['a one-letter name', { account: { name: 'J' } }, 'account.name', 'name_min'],
-    ['a 101-letter name', { account: { name: 'a'.repeat(101) } }, 'account.name', 'name_max'],
-    ['an age of zero', { account: { age: '0' } }, 'account.age', 'age_positive'],
-    ['an age in words', { account: { age: 'twenty' } }, 'account.age', 'age_positive'],
-    ['no gender', { account: { gender: '' } }, 'account.gender', 'gender_required'],
-    [
-      'no nationality',
-      { account: { nationality: '' } },
-      'account.nationality',
-      'nationality_required'
-    ],
-    ['a malformed email', { account: { email: 'jo@' } }, 'account.email', 'email'],
-    ['a malformed phone', { account: { phone: 'call me' } }, 'account.phone', 'phone'],
-    ['an unchecked privacy policy', { privacyPolicy: false }, 'privacyPolicy', 'privacy_policy'],
-    ['a 3001-character message', { message: 'a'.repeat(3001) }, 'message', 'message_max']
-  ])('rejects %s with its message', (_name, patch, path, key) => {
+  it.each<{ name: string; patch: Record<string, unknown>; path: string; key: ValidationKey }>([
+    { name: 'no house', patch: { places: [] }, path: 'places', key: 'places_min' },
+    {
+      name: 'four houses',
+      patch: { places: ['orange', 'apple', 'lemon', 'orange'] },
+      path: 'places',
+      key: 'places_max'
+    },
+    {
+      name: 'a one-letter name',
+      patch: { account: { name: 'J' } },
+      path: 'account.name',
+      key: 'name_min'
+    },
+    {
+      name: 'a 101-letter name',
+      patch: { account: { name: 'a'.repeat(101) } },
+      path: 'account.name',
+      key: 'name_max'
+    },
+    {
+      name: 'an age of zero',
+      patch: { account: { age: '0' } },
+      path: 'account.age',
+      key: 'age_positive'
+    },
+    {
+      name: 'an age in words',
+      patch: { account: { age: 'twenty' } },
+      path: 'account.age',
+      key: 'age_positive'
+    },
+    {
+      name: 'no gender',
+      patch: { account: { gender: '' } },
+      path: 'account.gender',
+      key: 'gender_required'
+    },
+    {
+      name: 'no nationality',
+      patch: { account: { nationality: '' } },
+      path: 'account.nationality',
+      key: 'nationality_required'
+    },
+    {
+      name: 'a malformed email',
+      patch: { account: { email: 'jo@' } },
+      path: 'account.email',
+      key: 'email'
+    },
+    {
+      name: 'a malformed phone',
+      patch: { account: { phone: 'call me' } },
+      path: 'account.phone',
+      key: 'phone'
+    },
+    {
+      name: 'an unchecked privacy policy',
+      patch: { privacyPolicy: false },
+      path: 'privacyPolicy',
+      key: 'privacy_policy'
+    },
+    {
+      name: 'a 3001-character message',
+      patch: { message: 'a'.repeat(3001) },
+      path: 'message',
+      key: 'message_max'
+    }
+  ])('rejects $name with its message', ({ patch, path, key }) => {
     const result = schema.safeParse(withPatch(valid, patch))
 
     expect(errorsOf(result)).toEqual({ [path]: key })
@@ -101,7 +157,7 @@ describe.each(forms)('$name form', ({ schema, valid }) => {
 })
 
 describe('tour form', () => {
-  const schema = createTourFormSchema(t)
+  const schema = formSchema('tour')
 
   it.each(['10:00', '20:00', '14:30'])('accepts a %s visit', (hour) => {
     expect(schema.safeParse({ ...tour, hour }).success).toBe(true)
@@ -130,13 +186,18 @@ describe('tour form', () => {
 })
 
 describe('move-in form', () => {
-  const schema = createMoveInFormSchema(t)
+  const schema = formSchema('move-in')
 
   it('keeps the rooms of the selected houses, and drops the others', () => {
     const rooms = ['orange-208', 'apple-402', 'orange-10A']
 
-    expect(schema.parse({ ...moveIn, rooms }).rooms).toEqual(['orange-208', 'orange-10A'])
-    expect(schema.parse({ ...moveIn, places: ['orange', 'apple'], rooms }).rooms).toEqual(rooms)
+    const sent = (data: object) => {
+      const parsed = contactFormSchema.parse({ type: 'move-in', data })
+      return parsed.type === 'move-in' ? parsed.data.rooms : undefined
+    }
+
+    expect(sent({ ...moveIn, rooms })).toEqual(['orange-208', 'orange-10A'])
+    expect(sent({ ...moveIn, places: ['orange', 'apple'], rooms })).toEqual(rooms)
   })
 
   it.each([
@@ -160,7 +221,7 @@ describe('move-in form', () => {
 })
 
 describe('general inquiry form', () => {
-  const schema = createGeneralInquirySchema(t)
+  const schema = formSchema('other')
 
   it('requires a message of at least five characters', () => {
     expect(schema.safeParse({ ...inquiry, message: 'Hello' }).success).toBe(true)
@@ -174,31 +235,14 @@ describe('general inquiry form', () => {
   })
 })
 
-describe('contactFormPayloadSchema', () => {
-  it.each([
-    ['tour', tour],
-    ['move-in', moveIn],
-    ['other', inquiry]
-  ])('accepts a %s submission', (type, data) => {
-    expect(contactFormPayloadSchema.safeParse({ type, data }).success).toBe(true)
-  })
-
-  it('takes a move-in submission without rooms, from a page older than the field', () => {
-    const { rooms: _rooms, ...data } = moveIn
-    const parsed = contactFormPayloadSchema.parse({ type: 'move-in', data })
-
-    expect(parsed).toMatchObject({ type: 'move-in', data: { rooms: [] } })
-  })
-
-  it('still checks the rooms a move-in submission gives', () => {
-    const data = { ...moveIn, rooms: ['orange-<b>208</b>'] }
-
-    expect(contactFormPayloadSchema.safeParse({ type: 'move-in', data }).success).toBe(false)
-  })
-
+describe('a submission', () => {
   // The server re-validates against the schema the type names, so a request
   // can't skip the date or hour by claiming a different form.
   it('rejects data that does not match its form type', () => {
-    expect(contactFormPayloadSchema.safeParse({ type: 'tour', data: inquiry }).success).toBe(false)
+    expect(contactFormSchema.safeParse({ type: 'tour', data: inquiry }).success).toBe(false)
+  })
+
+  it('rejects an unknown form type', () => {
+    expect(contactFormSchema.safeParse({ type: 'job', data: inquiry }).success).toBe(false)
   })
 })

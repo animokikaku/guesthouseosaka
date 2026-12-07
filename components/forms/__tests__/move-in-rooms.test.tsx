@@ -1,7 +1,6 @@
-import { MoveInForm } from '@/components/forms/move-in-form'
 import type { RoomsByHouse } from '@/lib/rooms'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { choose, fillSharedFields, renderMoveInForm, submit } from './utils/contact-form'
+import { choose, fillSharedFields, renderForm, submit } from './utils/contact-form'
 import { TURNSTILE_TOKEN } from './utils/turnstile'
 
 const { submitContactForm } = vi.hoisted(() => ({ submitContactForm: vi.fn() }))
@@ -56,14 +55,14 @@ beforeEach(() => {
 
 describe('the move-in form’s rooms', () => {
   it('has no "Rooms" field without rooms to offer', () => {
-    renderMoveInForm({ rooms: null }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms: null, room: undefined })
     press('Orange House')
 
     expect(screen.queryByRole('combobox', { name: /Rooms/ })).not.toBeInTheDocument()
   })
 
   it('offers the rooms of the selected houses only, each with its date and price', () => {
-    renderMoveInForm({ rooms }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms, room: undefined })
     // No house yet, then one that is fully booked.
     expect(screen.queryByRole('combobox', { name: /Rooms/ })).not.toBeInTheDocument()
     press('Lemon House')
@@ -80,7 +79,7 @@ describe('the move-in form’s rooms', () => {
   })
 
   it('sends the rooms the visitor chose', async () => {
-    renderMoveInForm({ rooms }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms, room: undefined })
     fillSharedFields()
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2099-01-15' } })
     choose('Length of stay', /\b3 months\b/)
@@ -91,7 +90,7 @@ describe('the move-in form’s rooms', () => {
   })
 
   it('starts from the room a house page’s link asked for', async () => {
-    renderMoveInForm({ rooms, room: 'orange-208' }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms, room: 'orange-208' })
 
     expect(screen.getByRole('button', { name: 'Orange House' })).toHaveAttribute(
       'aria-pressed',
@@ -103,7 +102,7 @@ describe('the move-in form’s rooms', () => {
   })
 
   it('ignores a room that isn’t on offer', () => {
-    renderMoveInForm({ rooms, room: 'orange-999' }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms, room: 'orange-999' })
 
     expect(screen.getByRole('button', { name: 'Orange House' })).toHaveAttribute(
       'aria-pressed',
@@ -113,7 +112,7 @@ describe('the move-in form’s rooms', () => {
   })
 
   it('doesn’t send the rooms of a house the visitor unselected', async () => {
-    renderMoveInForm({ rooms, room: 'orange-208' }, MoveInForm)
+    renderForm({ kind: 'move-in', rooms, room: 'orange-208' })
     // Orange House is selected already: `fillSharedFields` clicks it off.
     fillSharedFields()
     press('Apple House')

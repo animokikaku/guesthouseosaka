@@ -16,11 +16,11 @@ export const Route = createFileRoute('/api/revalidate')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const secret = serverEnv.SANITY_WEBHOOK_SECRET
+        const secret = serverEnv.SANITY_WEBHOOK_SECRET ?? ''
         // Verified as received: re-encoded JSON may not match what Sanity signed.
         const body = await request.text()
         const signature = request.headers.get(SIGNATURE_HEADER_NAME) ?? ''
-        if (!secret || !(await isValidSignature(body, signature, secret))) {
+        if (secret === '' || !(await isValidSignature(body, signature, secret))) {
           return new Response('Invalid signature', { status: 401, headers: NO_STORE })
         }
 
@@ -36,7 +36,7 @@ export const Route = createFileRoute('/api/revalidate')({
           // Sanity retries a webhook that answers with a 5xx.
           return Response.json({ purged: false }, { status: 503, headers: NO_STORE })
         }
-        return Response.json({ purged: types ?? 'all' }, { headers: NO_STORE })
+        return Response.json({ purged: types }, { headers: NO_STORE })
       }
     }
   }

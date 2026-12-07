@@ -13,6 +13,7 @@ export function Image({
   sizes,
   fill: _fill,
   loader: _loader,
+  maxWidth: _maxWidth,
   preload: _preload,
   quality: _quality,
   unoptimized: _unoptimized,
@@ -24,6 +25,7 @@ export function Image({
   sizes?: string
   fill?: boolean
   loader?: unknown
+  maxWidth?: number
   preload?: boolean
   quality?: number
   unoptimized?: boolean

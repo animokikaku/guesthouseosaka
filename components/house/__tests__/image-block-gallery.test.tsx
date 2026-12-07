@@ -1,4 +1,3 @@
-import { galleryLink } from '@/components/house/gallery-link'
 import { buildGallerySlides, type FeaturedImage, type GalleryItem } from '@/lib/gallery'
 import {
   createFeaturedImage,
@@ -6,7 +5,7 @@ import {
   createSanityImage
 } from '@/lib/transforms/__tests__/mocks'
 import { render, screen } from '@testing-library/react'
-import { ImageBlockGallery } from '../image-block-gallery'
+import { galleryLink, ImageBlockGallery } from '../gallery-preview'
 
 vi.mock('@/components/image', () => import('@/components/__tests__/mocks/image'))
 
@@ -68,7 +67,9 @@ describe('ImageBlockGallery', () => {
   })
 
   it('fills the grid past photos that have no file yet', async () => {
-    const draft = createGalleryItem({ image: createSanityImage({ asset: null }) })
+    const draft = createGalleryItem({
+      image: createSanityImage({ asset: null })
+    })
 
     renderGallery({ galleryImages: [draft, ...photos(6)] })
 

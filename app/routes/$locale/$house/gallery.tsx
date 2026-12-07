@@ -1,6 +1,4 @@
-import { GalleryPageBackLink } from '@/components/gallery/gallery-back-button'
 import { GalleryPageContent } from '@/components/gallery/gallery-page-content'
-import { GalleryShell } from '@/components/gallery/gallery-shell'
 import { PageEmptyStateSection } from '@/components/page-empty-state'
 import { galleryPhotoOpenGraphImage } from '@/lib/gallery-image'
 import { validateGallerySearch } from '@/lib/gallery-search'
@@ -38,27 +36,23 @@ function GalleryPage() {
   }
 
   return (
-    <GalleryShell className="fixed inset-0 z-60">
-      <GalleryPageContent
-        documentId={data._id}
-        documentType={data._type}
-        galleryCategories={data.galleryCategories}
-        title={data.title ?? ''}
-        backButton={<GalleryPageBackLink house={house} />}
-        photo={photo}
-        onPhotoNavigate={(nextPhoto, { replace, state }) =>
-          void navigate({
-            to: '/$locale/$house/gallery',
-            params: { locale, house },
-            search: { photo: nextPhoto },
-            replace,
-            state,
-            resetScroll: false,
-            // The lightbox runs its own transitions.
-            viewTransition: false
-          })
-        }
-      />
-    </GalleryShell>
+    <GalleryPageContent
+      view="page"
+      house={house}
+      gallery={data}
+      photo={photo}
+      onPhotoNavigate={(nextPhoto, { replace, state }) =>
+        void navigate({
+          to: '/$locale/$house/gallery',
+          params: { locale, house },
+          search: { photo: nextPhoto },
+          replace,
+          state,
+          resetScroll: false,
+          // The lightbox runs its own transitions.
+          viewTransition: false
+        })
+      }
+    />
   )
 }

@@ -1,4 +1,4 @@
-import { FAQExtraCostsCards } from '@/components/faq/faq-extra-costs-cards'
+import { FAQExtraCostsCards } from '@/components/faq/faq-extra-costs'
 import messages from '@/messages/en.json'
 import type { FaqHouses, PricingCategories } from '@/components/faq/types'
 import { IntlProvider } from 'use-intl'

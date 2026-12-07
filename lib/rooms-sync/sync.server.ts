@@ -21,22 +21,17 @@ const listingClient = ky.create({
   }
 })
 
-/** A listing whose rooms couldn't be trusted; nothing was written for it. */
-export class SyncError extends Error {
-  override name = 'SyncError'
-}
-
 /** shares.house's property ID from a listing URL, the `10336` in `/a_detail/q_10336/`. */
 export function propertyIdOf(url: string): string | null {
   return /\/a_detail\/q_(\d+)\//.exec(new URL(url).pathname)?.[1] ?? null
 }
 
-/** The listing's HTML, retried with backoff by `listingClient`. */
+/** The listing's HTML. */
 export async function fetchListing(url: string): Promise<string> {
   try {
     return await listingClient.get(url).text()
   } catch (error) {
-    throw new SyncError(`Failed to fetch ${url}`, { cause: describeHttpError(error) })
+    throw new Error(`Failed to fetch ${url}`, { cause: describeHttpError(error) })
   }
 }
 
@@ -47,13 +42,12 @@ export async function fetchListing(url: string): Promise<string> {
  */
 function describeHttpError(error: unknown) {
   if (!(error instanceof HTTPError)) return error
+  const { status, headers } = error.response
   const details = ['cf-ray', 'cf-mitigated'].flatMap((name) => {
-    const value = error.response.headers.get(name)
-    return value ? [`${name} ${value}`] : []
+    const value = headers.get(name)
+    return value === null ? [] : [`${name} ${value}`]
   })
-  return new Error(
-    `HTTP ${error.response.status}${details.length ? ` (${details.join(', ')})` : ''}`
-  )
+  return new Error(`HTTP ${status}${details.length > 0 ? ` (${details.join(', ')})` : ''}`)
 }
 
 /** The fields of a room the listing gives; a change to any of them moves its `updatedAt`. */
@@ -68,8 +62,14 @@ const ROOM_FIELDS = [
 ] as const satisfies (keyof Room)[]
 
 /** `excluded.<column>`: the value an upsert tried to insert. */
-const excluded = (column: (typeof roomsTable)[(typeof ROOM_FIELDS)[number]]) =>
-  sql.raw(`excluded.${column.name}`)
+const excluded = (field: (typeof ROOM_FIELDS)[number]) =>
+  sql.raw(`excluded.${roomsTable[field].name}`)
+
+interface Listing {
+  url: string
+  propertyId: string
+  rooms: Room[]
+}
 
 /**
  * Writes a listing's validated rooms in one transaction and unlists the rooms
@@ -79,16 +79,14 @@ const excluded = (column: (typeof roomsTable)[(typeof ROOM_FIELDS)[number]]) =>
  */
 export async function writeRooms(
   db: DrizzleD1Database,
-  url: string,
-  propertyId: string,
-  rooms: Room[],
+  { url, propertyId, rooms }: Listing,
   { now, force = false }: { now: string; force?: boolean }
 ) {
   const isListed = and(eq(roomsTable.propertyId, propertyId), eq(roomsTable.listed, 1))
-  const [listed] = await db.select({ count: count() }).from(roomsTable).where(isListed)
-  if (!force && rooms.length * 2 < (listed?.count ?? 0)) {
-    throw new SyncError(
-      `Found ${rooms.length} rooms where ${listed?.count} are listed; sync with ?force=1 if the listing shrank`
+  const [{ listed }] = await db.select({ listed: count() }).from(roomsTable).where(isListed)
+  if (!force && rooms.length * 2 < listed) {
+    throw new Error(
+      `Found ${rooms.length} rooms where ${listed} are listed; sync with ?force=1 if the listing shrank`
     )
   }
 
@@ -118,15 +116,13 @@ export async function writeRooms(
         .onConflictDoUpdate({
           target: [roomsTable.propertyId, roomsTable.roomNumber],
           set: {
-            ...Object.fromEntries(ROOM_FIELDS.map((field) => [field, excluded(roomsTable[field])])),
+            ...Object.fromEntries(ROOM_FIELDS.map((field) => [field, excluded(field)])),
             listed: 1,
             updatedAt: now
           },
           setWhere: sql.join(
             [
-              ...ROOM_FIELDS.map(
-                (field) => sql`${roomsTable[field]} IS NOT ${excluded(roomsTable[field])}`
-              ),
+              ...ROOM_FIELDS.map((field) => sql`${roomsTable[field]} IS NOT ${excluded(field)}`),
               sql`${roomsTable.listed} = 0`
             ],
             sql` OR `
@@ -138,26 +134,26 @@ export async function writeRooms(
   return results.reduce((total, rows) => total + rows.length, 0)
 }
 
-/** Fetches, parses, validates and stores one listing; throws `SyncError` without writing when any step fails. */
+/** Fetches, parses, validates and stores one listing; throws without writing when any step fails. */
 export async function syncListing(
   db: DrizzleD1Database,
   url: string,
-  { now = new Date().toISOString(), force = false }: { now?: string; force?: boolean } = {}
+  { now = new Date().toISOString(), force = false }: { now?: string; force?: boolean }
 ) {
   const propertyId = propertyIdOf(url)
-  if (!propertyId) throw new SyncError(`Not a shares.house listing URL: ${url}`)
+  if (propertyId === null) throw new Error(`Not a shares.house listing URL: ${url}`)
 
   const html = await fetchListing(url)
   let parsed
   try {
     parsed = parseListing(html, propertyId)
   } catch (error) {
-    throw new SyncError(`Failed to parse ${url}`, { cause: error })
+    throw new Error(`Failed to parse ${url}`, { cause: error })
   }
   const { rooms, problems } = validateRooms(parsed)
-  if (problems.length > 0) throw new SyncError(`Invalid rooms: ${problems.join('; ')}`)
+  if (problems.length > 0) throw new Error(`Invalid rooms: ${problems.join('; ')}`)
 
-  const changed = await writeRooms(db, url, propertyId, rooms, { now, force })
+  const changed = await writeRooms(db, { url, propertyId, rooms }, { now, force })
   return { propertyId, rooms: rooms.length, changed }
 }
 
@@ -168,14 +164,15 @@ export async function syncListing(
  * Japan, where an upcoming room may since have become available.
  */
 export async function needsPurge(db: DrizzleD1Database, now: string) {
-  const [state] = await db
+  const state = await db
     .select({
       purgedAt: syncState.purgedAt,
       changedAt: sql<string | null>`(SELECT MAX(${roomsTable.updatedAt}) FROM ${roomsTable})`
     })
     .from(syncState)
     .where(eq(syncState.id, 1))
-  if (!state) return true
+    .get()
+  if (state === undefined) return true
   return (
     (state.changedAt !== null && state.changedAt > state.purgedAt) ||
     dateInJapan(state.purgedAt) < dateInJapan(now)

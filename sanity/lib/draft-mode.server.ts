@@ -63,11 +63,13 @@ function cookieOptions(request: Request) {
  * lifetime, so a selected release outlives a browser restart as long as draft
  * mode does.
  */
-function setDraftModeCookies(request: Request, perspective: string | undefined) {
+export function enableDraftMode(request: Request, perspective: string | undefined) {
   const expiresAt = Date.now() + DRAFT_MODE_TTL_MS
   const options = { ...cookieOptions(request), maxAge: DRAFT_MODE_TTL_MS / 1000 }
   setCookie(DRAFT_MODE_COOKIE, `${expiresAt}.${sign(expiresAt)}`, options)
-  if (perspective) setCookie(perspectiveCookieName, perspective, options)
+  if (perspective !== undefined && perspective !== '') {
+    setCookie(perspectiveCookieName, perspective, options)
+  }
 }
 
 /**
@@ -78,12 +80,8 @@ function setDraftModeCookies(request: Request, perspective: string | undefined) 
 function renewDraftMode(request: Request) {
   const destination = request.headers.get('sec-fetch-dest')
   if (destination === 'document' || destination === 'iframe') {
-    setDraftModeCookies(request, getCookie(perspectiveCookieName))
+    enableDraftMode(request, getCookie(perspectiveCookieName))
   }
-}
-
-export function enableDraftMode(request: Request, perspective: string | undefined) {
-  setDraftModeCookies(request, perspective)
 }
 
 export function disableDraftMode(request: Request) {
@@ -94,11 +92,11 @@ export function disableDraftMode(request: Request) {
 
 /** The perspective Presentation selected: drafts, or a stack of releases. */
 export function getDraftPerspective(): ClientPerspective {
-  const value = getCookie(perspectiveCookieName)
-  const perspective = value?.includes(',') ? value.split(',') : value
+  const value = getCookie(perspectiveCookieName) ?? 'drafts'
+  const perspective = value.includes(',') ? value.split(',') : value
   try {
     validateApiPerspective(perspective)
-    return perspective === 'raw' || perspective === undefined ? 'drafts' : perspective
+    return perspective === 'raw' ? 'drafts' : perspective
   } catch {
     return 'drafts'
   }

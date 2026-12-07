@@ -1,6 +1,6 @@
 import { routerState } from '@/lib/__tests__/utils/router'
 import { render, screen } from '@testing-library/react'
-import type { ContactNavItem } from '@/lib/types/components'
+import type { ContactNavItem } from '@/lib/types'
 import { ContactNav } from '../contact-nav'
 
 const items: ContactNavItem[] = [

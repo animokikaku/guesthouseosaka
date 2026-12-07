@@ -1,6 +1,5 @@
 import { assets } from '@/lib/assets'
-import { getLocaleHeadData } from '@/lib/locale-head'
-import { openGraphMeta, pageMeta } from '@/lib/metadata'
+import { getLocaleHeadData, pageMeta } from '@/lib/metadata'
 import type { HouseIdentifier } from '@/lib/types'
 import { stegaClean } from '@sanity/client/stega'
 import type { Locale } from 'use-intl'
@@ -14,7 +13,7 @@ export function houseHeadMeta({
   house,
   data,
   matches,
-  image = assets.openGraph[house].src
+  image = assets.openGraph[house]
 }: {
   locale: Locale
   house: HouseIdentifier
@@ -24,11 +23,7 @@ export function houseHeadMeta({
   image?: string
 }) {
   if (!data) return []
-
   const { siteName } = getLocaleHeadData(matches)
   const { title, description } = stegaClean({ title: data.title, description: data.description })
-  return [
-    ...openGraphMeta({ locale, image, siteName }),
-    ...pageMeta({ title, description, siteName })
-  ]
+  return pageMeta({ locale, siteName, title, description, image })
 }

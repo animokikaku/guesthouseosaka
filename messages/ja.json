@@ -1,19 +1,12 @@
 {
-  "FAQAccordion": {
+  "FAQ": {
     "floors_and_rooms": {
       "format": "<floorsTag>{floors}階建て</floorsTag>・<roomsTag>{rooms}室</roomsTag>"
-    }
-  },
-  "FAQExtraCostsCards": {
-    "go_to_house": "{house}へ移動"
-  },
-  "FAQContactTable": {
+    },
     "from_overseas": "海外から",
+    "go_to_house": "{house}へ移動",
     "house": "ハウス",
     "within_japan": "日本国内"
-  },
-  "CategoryGrid": {
-    "photo_count": "{count, plural, other {#枚の写真}}"
   },
   "DraftModeIndicator": {
     "exit": "プレビューを終了",
@@ -24,20 +17,14 @@
     "retry": "もう一度試す",
     "title": "問題が発生しました"
   },
-  "GalleryModal": {
+  "Gallery": {
+    "categories_label": "ギャラリーカテゴリ",
     "close": "ギャラリーを閉じる",
+    "content_label": "ギャラリーコンテンツ",
     "description": "{title}の写真を見る",
+    "open_image": "ギャラリー画像を開く",
+    "photo_count": "{count, plural, other {#枚の写真}}",
     "title": "ハウスギャラリー"
-  },
-  "GalleryGridItem": {
-    "open_image": "ギャラリー画像を開く"
-  },
-  "GalleryPage": {
-    "close": "ギャラリーを閉じる"
-  },
-  "GalleryPageContent": {
-    "gallery_content_label": "ギャラリーコンテンツ",
-    "gallery_title": "ハウスギャラリー"
   },
   "Lightbox": {
     "carousel": "カルーセル",
@@ -103,9 +90,6 @@
     "view_gallery": "すべての写真を表示",
     "view_gallery_count": "{count, plural, other {#枚の写真をすべて表示}}"
   },
-  "StickyCategoryNav": {
-    "gallery_categories_label": "ギャラリーカテゴリ"
-  },
   "LanguageSwitcher": {
     "aria_label": "言語を選択"
   },
@@ -116,11 +100,7 @@
     "title_fallback": "プライバシーポリシー"
   },
   "MessageField": {
-    "character_counter": "{count} / {max} 文字",
-    "optional_hint": "任意"
-  },
-  "MobileHeroImage": {
-    "view_gallery": "すべての写真を表示"
+    "character_counter": "{count} / {max} 文字"
   },
   "MobileNav": {
     "home_label": "ホーム",
@@ -168,17 +148,14 @@
           "male": "男性"
         }
       },
-      "phone": {
-        "optional": "（任意）"
-      },
+      "optional": "（任意）",
       "privacy_policy_agreement": "このフォームを送信することで、<link>プライバシーポリシー</link>に同意することになります。",
       "rooms": {
         "label": "部屋",
         "choose": "部屋を選ぶ",
         "empty": "該当する部屋がありません",
         "done": "完了",
-        "remove": "{room}を削除",
-        "optional": "（任意）"
+        "remove": "{room}を削除"
       },
       "stay_duration": {
         "options": {

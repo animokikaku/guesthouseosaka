@@ -1,9 +1,8 @@
 import { HousePageContent } from '@/components/house/house-page-content'
-import { jsonLdScript } from '@/components/json-ld'
 import { PageEmptyStateSection } from '@/components/page-empty-state'
 import { houseHeadMeta } from '@/lib/house-head'
 import { canonicalLink, getCanonicalUrl } from '@/lib/metadata'
-import { houseJsonLd } from '@/lib/structured-data'
+import { houseJsonLd, jsonLdScript } from '@/lib/structured-data'
 import { getHousePage } from '@/sanity/lib/loaders.functions'
 import { stegaClean } from '@sanity/client/stega'
 import { createDataAttribute } from '@sanity/visual-editing/create-data-attribute'
@@ -31,16 +30,16 @@ const localeRoute = getRouteApi('/$locale')
 
 function HouseLayout() {
   const { house, rooms } = Route.useLoaderData()
-  const { houseTitles, settings } = localeRoute.useLoaderData()
+  const { houses: houseTitles, settings } = localeRoute.useLoaderData()
 
   return (
     <>
       {house ? (
         <HousePageContent
-          {...house}
+          house={house}
           houses={houseTitles}
           // Site Settings' Room Availability field, which draft mode previews.
-          rooms={settings?.roomAvailability ? rooms : null}
+          rooms={settings?.roomAvailability === true ? rooms : null}
           // Presentation opens the field from the badge or the rooms.
           roomsDataSanity={
             settings

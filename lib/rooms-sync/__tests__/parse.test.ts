@@ -2,14 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  normalizeStatus,
-  ParseError,
-  parseDate,
-  parseListing,
-  type ParsedRoom,
-  validateRooms
-} from '../parse'
+import { normalizeStatus, parseDate, parseListing, type ParsedRoom, validateRooms } from '../parse'
 
 // The Japanese listing pages as fetched on 2026-10-28.
 function fixture(propertyId: string) {
@@ -59,9 +52,12 @@ describe('parseDate', () => {
     expect(parseDate(text)).toBe(date)
   })
 
-  it.each(['2026/02/30', 'Nov 11th 2026', '11月上旬', '2027517'])('returns null for %s', (text) => {
-    expect(parseDate(text)).toBeNull()
-  })
+  it.each(['2026/02/30', '0026/12/01', 'Nov 11th 2026', '11月上旬', '2027517'])(
+    'returns null for %s',
+    (text) => {
+      expect(parseDate(text)).toBeNull()
+    }
+  )
 })
 
 describe('parseListing', () => {
@@ -146,11 +142,13 @@ describe('parseListing', () => {
     const html = fixture('10336')
     const tableEnd = html.indexOf('</table>', html.indexOf('id="room_vacancy1"'))
 
-    expect(() => parseListing(html.slice(0, tableEnd), '10336')).toThrow(ParseError)
+    expect(() => parseListing(html.slice(0, tableEnd), '10336')).toThrow('Room table not found')
   })
 
   it('throws when the room table is missing', () => {
-    expect(() => parseListing('<html><body>メンテナンス中</body></html>', '1')).toThrow(ParseError)
+    expect(() => parseListing('<html><body>メンテナンス中</body></html>', '1')).toThrow(
+      'Room table not found'
+    )
   })
 
   it('throws when the columns move', () => {

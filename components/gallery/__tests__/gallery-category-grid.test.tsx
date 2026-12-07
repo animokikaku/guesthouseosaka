@@ -1,32 +1,24 @@
 import { CategoryGrid } from '@/components/gallery/gallery-category-grid'
 import { Lightbox } from '@/components/ui/lightbox'
-import type { GalleryCategory } from '@/lib/gallery'
+import type { GalleryCategoryData } from '@/lib/gallery'
 import {
   BLUR_HASH,
   createGalleryCategory,
   createGalleryItem,
   createSanityImage
 } from '@/lib/transforms/__tests__/mocks'
-import { toGalleryCategories } from '@/lib/transforms/gallery'
 import { render, screen, within } from '@testing-library/react'
 
 vi.mock('@/components/image', () => import('@/components/__tests__/mocks/image'))
 
-function renderGallery(categories: GalleryCategory[], dataAttribute?: (path: string) => string) {
-  // Same keys GalleryPageContent hands the lightbox.
-  const lightboxKeys = new Set(
-    categories.flatMap((category) => category.items).map((item) => item._key)
-  )
-
+function renderGallery(
+  categories: GalleryCategoryData[],
+  dataAttribute = (path: string) => `edit:${path}`
+) {
   return render(
     <Lightbox.Root>
       {categories.map((category) => (
-        <CategoryGrid
-          key={category._id}
-          category={category}
-          lightboxKeys={lightboxKeys}
-          dataAttribute={dataAttribute}
-        />
+        <CategoryGrid key={category._key} {...category} dataAttribute={dataAttribute} />
       ))}
     </Lightbox.Root>
   )
@@ -49,7 +41,7 @@ const kitchen = createGalleryCategory({
 
 describe('CategoryGrid', () => {
   it('shows each category in order with a photo count', () => {
-    renderGallery(toGalleryCategories([bedroom, kitchen]))
+    renderGallery([bedroom, kitchen])
 
     const headings = screen.getAllByRole('heading', { level: 3 })
     expect(headings.map((heading) => heading.firstChild?.textContent)).toEqual([
@@ -63,20 +55,20 @@ describe('CategoryGrid', () => {
   })
 
   it('anchors each category for the sticky nav to jump to', () => {
-    const { container } = renderGallery(toGalleryCategories([bedroom, kitchen]))
+    const { container } = renderGallery([bedroom, kitchen])
 
     expect(container.querySelector('section#cat-kitchen')).toHaveTextContent('Kitchen')
   })
 
   it('opens each photo from a button named after it', () => {
-    renderGallery(toGalleryCategories([bedroom]))
+    renderGallery([bedroom])
 
     expect(screen.getByRole('button', { name: 'Bed' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desk' })).toBeInTheDocument()
   })
 
   it('names a photo without alt text generically', () => {
-    renderGallery(toGalleryCategories([createGalleryCategory({ items: [photo('x', null)] })]))
+    renderGallery([createGalleryCategory({ items: [photo('x', null)] })])
 
     expect(screen.getByRole('button', { name: /\bopen\b/i })).toBeInTheDocument()
   })
@@ -84,21 +76,19 @@ describe('CategoryGrid', () => {
   // Tiles are square through CSS only: the lightbox morphs from this very image,
   // so it has to be the full photo, not a cropped file.
   it('loads the uncropped photo into each tile', () => {
-    renderGallery(toGalleryCategories([bedroom]))
+    renderGallery([bedroom])
 
-    const { searchParams } = new URL(screen.getByAltText('Bed').getAttribute('src')!)
+    const { searchParams } = new URL(screen.getByAltText('Bed').getAttribute('src') ?? '')
     expect(searchParams.get('fit')).toBe('max')
     expect(searchParams.has('h')).toBe(false)
   })
 
   it('paints a placeholder only when the photo has a blurhash', () => {
-    renderGallery(
-      toGalleryCategories([
-        createGalleryCategory({
-          items: [photo('a', 'With', BLUR_HASH), photo('b', 'Without')]
-        })
-      ])
-    )
+    renderGallery([
+      createGalleryCategory({
+        items: [photo('a', 'With', BLUR_HASH), photo('b', 'Without')]
+      })
+    ])
 
     expect(screen.getByAltText('With')).toHaveAttribute('data-blur-hash', BLUR_HASH)
     expect(screen.getByAltText('Without')).not.toHaveAttribute('data-blur-hash')
@@ -107,15 +97,13 @@ describe('CategoryGrid', () => {
   it('skips items whose image is not uploaded yet', () => {
     const draft = createGalleryItem({ _key: 'draft', image: createSanityImage({ asset: null }) })
 
-    renderGallery(
-      toGalleryCategories([createGalleryCategory({ items: [draft, photo('bed', 'Bed')] })])
-    )
+    renderGallery([createGalleryCategory({ items: [draft, photo('bed', 'Bed')] })])
 
     expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 
   it('tags categories and photos for visual editing', () => {
-    renderGallery(toGalleryCategories([bedroom]), (path) => `edit:${path}`)
+    renderGallery([bedroom])
 
     expect(screen.getByRole('button', { name: 'Bed' })).toHaveAttribute(
       'data-sanity',
@@ -124,7 +112,7 @@ describe('CategoryGrid', () => {
   })
 
   it('renders nothing for a category without photos', () => {
-    const { container } = renderGallery(toGalleryCategories([createGalleryCategory({ items: [] })]))
+    const { container } = renderGallery([createGalleryCategory({ items: [] })])
 
     expect(container).toBeEmptyDOMElement()
   })

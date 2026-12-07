@@ -14,7 +14,7 @@ function load(locale: string): Catalog {
 function flatten(catalog: Catalog, prefix = ''): Map<string, string> {
   return new Map(
     Object.entries(catalog).flatMap(([key, value]) => {
-      const path = prefix ? `${prefix}.${key}` : key
+      const path = prefix === '' ? key : `${prefix}.${key}`
       return typeof value === 'string' ? [[path, value] as const] : [...flatten(value, path)]
     })
   )

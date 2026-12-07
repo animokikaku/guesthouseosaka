@@ -9,7 +9,7 @@ import {
 } from '@/components/page-header'
 import { buttonVariants } from '@/components/ui/button'
 import { canonicalLink } from '@/lib/metadata'
-import { toGalleryImages } from '@/lib/transforms/gallery'
+import { toGalleryImages } from '@/lib/gallery-wall'
 import { getHomePage } from '@/sanity/lib/loaders.functions'
 import { createDataAttribute } from '@sanity/visual-editing/create-data-attribute'
 import { PortableText, type PortableTextComponents } from '@portabletext/react'
@@ -17,7 +17,9 @@ import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/$locale/')({
   loader: ({ params: { locale } }) => getHomePage({ data: { locale } }),
-  head: ({ params: { locale } }) => ({ links: [canonicalLink({ to: '/$locale' }, locale)] }),
+  head: ({ params: { locale } }) => ({
+    links: [canonicalLink({ to: '/$locale' }, locale)]
+  }),
   component: HomePage
 })
 
@@ -54,10 +56,7 @@ function HomePage() {
   const { page, houses, rooms } = Route.useLoaderData()
   const { settings } = localeRoute.useLoaderData()
 
-  // Check for actual content, not just existence of the document
-  const hasContent = houses && houses.length > 0
-
-  if (!page || !hasContent) {
+  if (!page || houses.length === 0) {
     return (
       <div className="container-wrapper flex flex-1 items-center justify-center py-12">
         <div className="mx-auto w-full max-w-2xl">
@@ -73,10 +72,9 @@ function HomePage() {
     <div className="footer-snap flex flex-col">
       <section className="container-wrapper relative flex min-h-[calc(100dvh-var(--header-height))] max-w-7xl snap-none items-center justify-center py-8 md:snap-end md:py-0">
         <div className="container flex flex-col items-center gap-12 md:flex-row md:gap-8">
-          {/* Text content - expands to fill available space */}
           <PageHeader className="p-0 md:flex-1 md:items-start md:p-0 md:text-left lg:p-0">
             {hero.content && <PortableText value={hero.content} components={heroComponents} />}
-            {hero.ctaLabel && (
+            {(hero.ctaLabel ?? '') !== '' && (
               <PageActions className="md:justify-start">
                 <Link
                   to="/$locale/contact"
@@ -89,7 +87,6 @@ function HomePage() {
             )}
           </PageHeader>
 
-          {/* Gallery wall - sized to give header more room */}
           <div className="w-full shrink-0 md:w-3/5">
             <GalleryWall images={toGalleryImages(galleryWall)} />
           </div>
@@ -104,13 +101,14 @@ function HomePage() {
             <Collection
               houses={houses}
               // Site Settings' Room Availability field, which draft mode previews.
-              rooms={settings?.roomAvailability ? rooms : null}
+              rooms={settings?.roomAvailability === true ? rooms : null}
               // Presentation opens the field from a house's badge.
               roomsDataSanity={
                 settings
-                  ? createDataAttribute({ id: settings._id, type: settings._type })(
-                      'roomAvailability'
-                    )
+                  ? createDataAttribute({
+                      id: settings._id,
+                      type: settings._type
+                    })('roomAvailability')
                   : undefined
               }
               className="w-full pt-4"

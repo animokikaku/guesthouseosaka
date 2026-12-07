@@ -5,14 +5,10 @@
  * preview secret the signed-in user creates, as Presentation does, so the
  * Studio holds no token.
  */
-import {
-  statusesSchema,
-  syncResponseSchema,
-  type HouseStatus,
-  type SyncResponse
-} from '@/lib/rooms-sync/api'
+import { statusesSchema, syncResponseSchema, type HouseStatus } from '@/lib/rooms-sync/api'
 import { isFresh } from '@/lib/rooms-sync/room'
 import { siteUrl } from '@/studio/site-url'
+import type { FinishedSync } from './room-status'
 import { createPreviewSecret } from '@sanity/preview-url-secret/create-secret'
 import { useSyncExternalStore } from 'react'
 import type { SanityClient } from 'sanity'
@@ -27,7 +23,7 @@ export function loadStatuses(): Promise<HouseStatus[] | undefined> {
 export type SyncState =
   | { status: 'idle' }
   | { status: 'syncing' }
-  | ({ status: 'done'; finishedAt: Date } & SyncResponse)
+  | ({ status: 'done' } & FinishedSync)
   | { status: 'error'; message: string }
 
 let state: SyncState = { status: 'idle' }
@@ -54,7 +50,7 @@ export function useRoomSync() {
  */
 export async function syncRoomsIfStale(client: SanityClient, userId: string | undefined) {
   const statuses = await loadStatuses()
-  if (statuses?.every(({ syncedAt }) => isFresh(syncedAt))) return
+  if (statuses?.every(({ syncedAt }) => isFresh(syncedAt)) === true) return
   await syncRooms(client, userId)
 }
 
@@ -62,36 +58,35 @@ export async function syncRoomsIfStale(client: SanityClient, userId: string | un
 export async function syncRooms(client: SanityClient, userId: string | undefined) {
   if (state.status === 'syncing') return
   setState({ status: 'syncing' })
-  try {
-    const { secret } = await createPreviewSecret(
-      client,
-      'guesthouseosaka/room-sync',
-      location.origin,
-      userId
-    )
-    // A text body, so the cross-origin request needs no preflight.
-    const response = await fetch(new URL('/api/sync-rooms', siteUrl), {
-      method: 'POST',
-      body: secret
-    }).catch(() => null)
-    // The browser hides why: the site is down, unreachable, or refused the Studio's origin.
-    if (!response) {
-      setState({ status: 'error', message: `The Studio couldn’t reach the site at ${siteUrl}.` })
-      return
-    }
-    if (response.status === 401) {
-      setState({ status: 'error', message: 'The site couldn’t verify your Studio session.' })
-      return
-    }
-    setState({
-      status: 'done',
-      finishedAt: new Date(),
-      ...syncResponseSchema.parse(await response.json())
-    })
-  } catch (error) {
-    setState({
-      status: 'error',
+  setState(
+    await sync(client, userId).catch((error: unknown) => ({
+      status: 'error' as const,
       message: `The sync couldn’t run: ${error instanceof Error ? error.message : String(error)}`
-    })
+    }))
+  )
+}
+
+async function sync(client: SanityClient, userId: string | undefined): Promise<SyncState> {
+  const { secret } = await createPreviewSecret(
+    client,
+    'guesthouseosaka/room-sync',
+    location.origin,
+    userId
+  )
+  // A text body, so the cross-origin request needs no preflight.
+  const response = await fetch(new URL('/api/sync-rooms', siteUrl), {
+    method: 'POST',
+    body: secret
+  }).catch(() => null)
+  // The browser hides why: the site is down, unreachable, or refused the Studio's origin.
+  if (!response)
+    return { status: 'error', message: `The Studio couldn’t reach the site at ${siteUrl}.` }
+  if (response.status === 401) {
+    return { status: 'error', message: 'The site couldn’t verify your Studio session.' }
+  }
+  return {
+    status: 'done',
+    finishedAt: new Date(),
+    ...syncResponseSchema.parse(await response.json())
   }
 }

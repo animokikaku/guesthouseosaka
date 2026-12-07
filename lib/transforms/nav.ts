@@ -1,9 +1,7 @@
 import { assets } from '@/lib/assets'
-import { isHouseIdentifier, type NavGroupItem } from '@/lib/types'
-import type { ContactNavItem } from '@/lib/types/components'
+import { isHouseIdentifier, type ContactNavItem } from '@/lib/types'
 import type { ContactPageQueryResult, HousesNavQueryResult } from '@/sanity.types'
 import { urlFor } from '@/sanity/lib/image'
-import type { Locale } from 'use-intl'
 
 type ContactTypes = Array<
   Pick<NonNullable<ContactPageQueryResult>['contactTypes'][number], '_id' | 'slug' | 'title'>
@@ -20,32 +18,24 @@ export function toContactNavItems(contactTypes: ContactTypes): ContactNavItem[] 
     }))
 }
 
+export type HouseNavItem = ReturnType<typeof toHouseNavItems>[number]
+
 /**
- * Drops (and warns about) houses whose slug isn't a known house identifier.
- * A house without an image asset yet, like a new draft, gets no background.
+ * The houses with their icon and a cropped preview, none for a house without an image yet.
+ * Drops a house whose slug a draft has cleared, though typegen types it as required.
  */
-export function toHouseNavItems(houses: HousesNavQueryResult, locale: Locale): NavGroupItem[] {
-  return (houses ?? [])
-    .filter((house) => {
-      const isValidSlug = isHouseIdentifier(house.slug)
-      if (!isValidSlug) {
-        console.warn(`Unknown house slug: ${house.slug}`)
-      }
-      return isValidSlug
-    })
-    .map(({ slug, title, description, caption, image }) => ({
-      key: slug,
-      link: { to: '/$locale/$house', params: { locale, house: slug } },
-      label: title ?? slug,
-      description: description ?? undefined,
-      caption: caption ?? undefined,
-      icon: assets[slug].icon,
+export function toHouseNavItems(houses: HousesNavQueryResult) {
+  return houses
+    .filter((house) => isHouseIdentifier(house.slug))
+    .map(({ image, ...house }) => ({
+      ...house,
+      icon: assets[house.slug].icon,
       background: image.asset
         ? {
             src: urlFor(image).width(250).height(150).fit('crop').url(),
-            alt: image.alt ?? title ?? slug,
-            blurHash: image.blurHash ?? undefined
+            alt: image.alt ?? house.title ?? house.slug,
+            blurHash: image.blurHash
           }
-        : undefined
+        : null
     }))
 }

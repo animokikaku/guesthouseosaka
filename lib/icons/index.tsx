@@ -1,4 +1,4 @@
-import { brandIconMap, type IconComponent } from '@/lib/icons/brand'
+import { brandIconMap, iconRenderer, type IconComponent } from '@/lib/icons/brand'
 import {
   ArrowUpDown,
   Bath,
@@ -37,10 +37,7 @@ import {
   Wind
 } from 'lucide-react'
 
-/**
- * Shared icon registry for frontend rendering and the Sanity Studio picker.
- * Keys are persisted in Sanity and must remain stable.
- */
+/** The icons for the site and the Studio picker. Keys are persisted in Sanity: keep them stable. */
 export const iconMap: Record<string, IconComponent> = {
   ...brandIconMap,
   'arrow-up-down': ArrowUpDown,
@@ -80,20 +77,4 @@ export const iconMap: Record<string, IconComponent> = {
   wind: Wind
 }
 
-export interface IconProps extends React.SVGProps<SVGSVGElement> {
-  name: string
-}
-
-/**
- * Renders an icon by its persisted Sanity name.
- * Falls back to null for unknown icons.
- */
-export function Icon({ name, ...props }: IconProps) {
-  // Own-property check, not a truthiness check: `iconMap['toString']` resolves
-  // up the prototype chain to a function, which React would then try to render
-  // as a component. Reachable here — pageAction has no `allowedIcons`.
-  if (!Object.hasOwn(iconMap, name)) return null
-
-  const IconComponent = iconMap[name]
-  return <IconComponent {...props} />
-}
+export const Icon = iconRenderer(iconMap)

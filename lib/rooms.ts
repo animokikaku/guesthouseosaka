@@ -3,11 +3,7 @@ import { isHouseIdentifier, type HouseIdentifier } from '@/lib/types'
 
 /** What the site shows of a room. */
 export interface ListedRoom extends Pick<Room, 'roomNumber' | 'availableFrom'> {
-  /**
-   * What the room costs a month, in yen: its rent plus its management and
-   * common fee. Null when the listing gives either none, as the rent alone
-   * would pass for the total.
-   */
+  /** Rent plus management and common fee, in yen a month; null when the listing lacks either. */
   price: number | null
 }
 
@@ -55,18 +51,12 @@ export function toRoomAvailability(
   return availability
 }
 
-/**
- * Whether the house has rooms to list: a fully booked house's badge links
- * nowhere, and its section says so in place of the rooms.
- */
+/** Whether the house has rooms to list, rather than being fully booked. */
 export function hasRooms({ available, upcoming }: RoomAvailability) {
   return available.length + upcoming.length > 0
 }
 
-/**
- * A room across the houses, as `orange-208`: how the move-in form holds the
- * rooms a visitor chose, and how a room's link names it (`?room=orange-208`).
- */
+/** A room across the houses, as `orange-208`, for the move-in form and its `?room=` links. */
 export function roomKey(house: HouseIdentifier, roomNumber: string) {
   return `${house}-${roomNumber}`
 }
@@ -93,10 +83,7 @@ export interface RoomOption extends ListedRoom {
   today: string
 }
 
-/**
- * The rooms of `houses` a visitor can ask for, house by house in that order;
- * a house whose rooms aren't known, or that is fully booked, has none.
- */
+/** The rooms of `houses` a visitor can ask for, house by house; none where unknown or fully booked. */
 export function toRoomOptions(rooms: RoomsByHouse, houses: readonly HouseIdentifier[]) {
   return houses.map((house) => {
     const availability = rooms[house]

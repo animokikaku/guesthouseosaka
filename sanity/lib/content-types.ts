@@ -1,5 +1,5 @@
 import { z } from '@/lib/zod'
-import type { DocumentTypeName } from '@/studio/schemaTypes'
+import type { documentTypes } from '@/studio/schemaTypes'
 
 /**
  * The document types each loader in `loaders.functions.ts` reads, references
@@ -20,28 +20,28 @@ export const LOADER_CONTENT_TYPES = {
   houseGallery: ['house', 'galleryCategory'],
   // The web app manifest's name.
   manifest: ['settings']
-} as const satisfies Record<string, readonly DocumentTypeName[]>
+} as const satisfies Record<string, readonly (typeof documentTypes)[number]['name'][]>
 
 const contentTypes = new Set<string>(Object.values(LOADER_CONTENT_TYPES).flat())
 
 const webhookBodySchema = z.object({ _type: z.string() })
 
 /**
- * The types to purge for a publish webhook's `{_id, _type}` body: its type when
- * a loader reads it, `null` for Sanity's own documents (assets show only once a
- * document using them is published), and `undefined`, everything, for any
- * other type or a body that doesn't say.
+ * What to purge for a publish webhook's `{_id, _type}` body: its type when a
+ * loader reads it, nothing for Sanity's own documents (assets show once a
+ * document using them is published), and everything for any other type or a
+ * body that doesn't say.
  */
-export function typesToPurge(body: string): string[] | null | undefined {
+export function typesToPurge(body: string): [string] | 'all' | null {
   let json: unknown
   try {
     json = JSON.parse(body)
   } catch {
-    return undefined
+    return 'all'
   }
   const parsed = webhookBodySchema.safeParse(json)
-  if (!parsed.success) return undefined
+  if (!parsed.success) return 'all'
   const type = parsed.data._type
   if (type.startsWith('sanity.') || type.startsWith('system.')) return null
-  return contentTypes.has(type) ? [type] : undefined
+  return contentTypes.has(type) ? [type] : 'all'
 }

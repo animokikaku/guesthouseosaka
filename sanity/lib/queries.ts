@@ -1,29 +1,20 @@
 import { defineQuery } from 'groq'
 
-// =============================================================================
-// GROQ FRAGMENTS (static only - no dynamic functions for typegen compatibility)
-// =============================================================================
-
 // Image fields with asset reference, plus the blurhash that stands in for the
 // image while it loads: ~40 B, cheap enough to send with every image
 const imageRefFields = /* groq */ `
-  asset,
-  hotspot,
-  crop,
+  asset, hotspot, crop,
   "alt": coalesce(alt[language == $locale][0].value, alt[language == "en"][0].value),
   "blurHash": asset->metadata.blurHash
 `
 
-// Wrapped image fragment
 const imageFields = /* groq */ `image{${imageRefFields}}`
 
-// Actions array (used in faqPage, contactPage)
+// The page actions under the FAQ and contact headers
 const actionsFields = /* groq */ `
   "actions": array::compact(actions[]{
-    _key,
-    icon,
-    "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value),
-    href
+    _key, icon, href,
+    "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value)
   })
 `
 
@@ -34,7 +25,6 @@ const formFieldConfigFields = /* groq */ `{
   "description": coalesce(description[language == $locale][0].value, description[language == "en"][0].value)
 }`
 
-// Contact form fields projection
 const contactFormFields = /* groq */ `
   "fields": {
     "places": fields.places${formFieldConfigFields},
@@ -51,25 +41,12 @@ const contactFormFields = /* groq */ `
   }
 `
 
-// =============================================================================
-// GLOBAL SETTINGS
-// =============================================================================
-
 export const settingsQuery = defineQuery(`*[_type == "settings"][0]{
-  _id,
-  _type,
+  _id, _type,
   "siteName": coalesce(siteName[language == $locale][0].value, siteName[language == "en"][0].value),
   "siteDescription": coalesce(siteDescription[language == $locale][0].value, siteDescription[language == "en"][0].value),
-  companyName,
-  email,
-  phone,
-  address,
-  "socialLinks": array::compact(socialLinks[]{
-    _key,
-    icon,
-    label,
-    url
-  }),
+  companyName, email, phone, address,
+  "socialLinks": array::compact(socialLinks[]{ _key, icon, label, url }),
   "roomAvailability": roomAvailability == true
 }`)
 
@@ -78,14 +55,9 @@ export const roomAvailabilityQuery = defineQuery(
   `*[_type == "settings"][0].roomAvailability == true`
 )
 
-// =============================================================================
-// HOME PAGE
-// =============================================================================
-
 export const homePageQuery = defineQuery(`{
   "page": *[_type == "homePage"][0]{
-    _id,
-    _type,
+    _id, _type,
     "hero": hero{
       "content": coalesce(content[language == $locale][0].value, content[language == "en"][0].value),
       "ctaLabel": coalesce(ctaLabel[language == $locale][0].value, ctaLabel[language == "en"][0].value)
@@ -106,29 +78,19 @@ export const homePageQuery = defineQuery(`{
   }
 }`)
 
-// =============================================================================
-// HOUSE PAGE
-// =============================================================================
-
 export const houseQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
-  _id,
-  _type,
+  _id, _type,
   slug,
   "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
   "description": coalesce(description[language == $locale][0].value, description[language == "en"][0].value),
-  building,
-  phone,
+  building, phone,
 
   // Upcoming Vacancies (see docs/rooms.md)
   "roomsNote": coalesce(roomsNote[language == $locale][0].value, roomsNote[language == "en"][0].value),
   "roomPricesFrom": roomPricesFrom == true,
 
   // Only read by urlFor for the page's JSON-LD image, so no alt or blurhash
-  image{
-    asset,
-    hotspot,
-    crop
-  },
+  image{ asset, hotspot, crop },
 
   // Featured Image (optional, prepended to gallery grids)
   "featuredImage": select(
@@ -145,23 +107,18 @@ export const houseQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
   // The asset filter runs inside the projection, not after it: the consumers
   // drop items that don't resolve to an image, and filtering downstream of a
   // slice would let an unfinished item eat a slot and push a renderable one out.
-  "galleryImages": array::compact((galleryCategories | order(category->orderRank))[].items[defined(image.asset)]{
-    _key,
-    "image": image{${imageRefFields}}
-  }),
+  "galleryImages": array::compact((galleryCategories | order(category->orderRank))[].items[defined(image.asset)]{ _key, "image": image{${imageRefFields}} }),
 
   // Amenities grouped by category (enables per-category drag-and-drop reordering)
   // Filter out empty categories at query level
   "amenityCategories": array::compact(amenityCategories[]{
     _key,
     "category": category->{
-      _id,
-      "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value),
-      icon
+      _id, icon,
+      "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value)
     },
     "items": array::compact(items[]{
-      _key,
-      note,
+      _key, note,
       "label": coalesce(
         customLabel[language == $locale][0].value,
         amenity->label[language == $locale][0].value,
@@ -173,8 +130,7 @@ export const houseQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
 
   // Featured amenities (pre-computed, max 10)
   "featuredAmenities": array::compact(amenityCategories[].items[featured == true])[0...10]{
-    _key,
-    note,
+    _key, note,
     "label": coalesce(
       customLabel[language == $locale][0].value,
       amenity->label[language == $locale][0].value,
@@ -190,13 +146,7 @@ export const houseQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
   },
 
   // Map
-  "map": map{
-    googleMapsUrl,
-    placeId,
-    "placeImage": placeImage{${imageRefFields}},
-    coordinates,
-    address
-  },
+  "map": map{ googleMapsUrl, placeId, coordinates, address, "placeImage": placeImage{${imageRefFields}} },
 
   // Pricing
   "pricing": array::compact(pricing[]{
@@ -211,21 +161,16 @@ export const houseQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
 // both. Sorted by category orderRank, with empty categories filtered out. The
 // description is for the gallery page's head().
 export const houseGalleryQuery = defineQuery(`*[_type == "house" && slug == $slug][0]{
-  _id,
-  _type,
+  _id, _type,
   "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
   "description": coalesce(description[language == $locale][0].value, description[language == "en"][0].value),
   "galleryCategories": array::compact(galleryCategories[]{
     _key,
     "category": category->{
-      _id,
-      "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value),
-      orderRank
+      _id, orderRank,
+      "label": coalesce(label[language == $locale][0].value, label[language == "en"][0].value)
     },
-    "items": array::compact(items[]{
-      _key,
-      "image": image{${imageRefFields}}
-    })
+    "items": array::compact(items[]{ _key, "image": image{${imageRefFields}} })
   })[count(items) > 0] | order(category.orderRank)
 }`)
 
@@ -241,14 +186,10 @@ export const housesNavQuery = defineQuery(`*[_type == "house"] | order(orderRank
 
 // All houses building and contact data (for FAQ page) - ordered by global orderRank
 export const housesBuildingQuery = defineQuery(`*[_type == "house"] | order(orderRank){
-  _id,
-  _type,
+  _id, _type,
   slug,
   "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
-  "building": building{
-    rooms,
-    floors
-  },
+  "building": building{ rooms, floors },
   phone,
   ${imageFields},
   "extraCosts": array::compact(extraCosts[]{
@@ -257,13 +198,8 @@ export const housesBuildingQuery = defineQuery(`*[_type == "house"] | order(orde
   })
 }`)
 
-// =============================================================================
-// FAQ PAGE
-// =============================================================================
-
 export const faqPageQuery = defineQuery(`*[_type == "faqPage"][0]{
-  _id,
-  _type,
+  _id, _type,
   "metaTitle": coalesce(metaTitle[language == $locale][0].value, metaTitle[language == "en"][0].value),
   "metaDescription": coalesce(metaDescription[language == $locale][0].value, metaDescription[language == "en"][0].value),
   "header": coalesce(header[language == $locale][0].value, header[language == "en"][0].value),
@@ -274,22 +210,16 @@ export const faqPageQuery = defineQuery(`*[_type == "faqPage"][0]{
 
 export const faqQuestionsQuery = defineQuery(`
   *[_type == "faqQuestion"] | order(orderRank) {
-    _id,
-    _type,
+    _id, _type,
     "question": coalesce(question[language == $locale][0].value, question[language == "en"][0].value),
     "answer": coalesce(answer[language == $locale][0].value, answer[language == "en"][0].value),
     componentKey
   }
 `)
 
-// =============================================================================
-// CONTACT PAGE
-// =============================================================================
-
 export const contactPageQuery = defineQuery(`{
   "page": *[_type == "contactPage"][0]{
-    _id,
-    _type,
+    _id, _type,
     "metaTitle": coalesce(metaTitle[language == $locale][0].value, metaTitle[language == "en"][0].value),
     "metaDescription": coalesce(metaDescription[language == $locale][0].value, metaDescription[language == "en"][0].value),
     "header": coalesce(header[language == $locale][0].value, header[language == "en"][0].value),
@@ -307,29 +237,19 @@ export const contactPageQuery = defineQuery(`{
 }`)
 
 export const contactTypeQuery = defineQuery(`*[_type == "contactType" && slug == $slug][0]{
-  _id,
-  _type,
+  _id, _type,
   slug,
   "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
   "description": coalesce(description[language == $locale][0].value, description[language == "en"][0].value),
   ${contactFormFields}
 }`)
 
-// =============================================================================
-// LEGAL NOTICE
-// =============================================================================
-
 export const legalNoticeQuery = defineQuery(`*[_type == "legalNotice"][0]{
-  _id,
-  _type,
+  _id, _type,
   "title": coalesce(title[language == $locale][0].value, title[language == "en"][0].value),
   lastUpdated,
   "content": coalesce(content[language == $locale][0].value, content[language == "en"][0].value)
 }`)
-
-// =============================================================================
-// TAXONOMY QUERIES
-// =============================================================================
 
 export const pricingCategoriesQuery = defineQuery(`*[_type == "pricingCategory"] | order(orderRank){
   _id,

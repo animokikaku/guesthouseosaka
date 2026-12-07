@@ -3,12 +3,8 @@ import type { RoomStatus } from '../rooms-sync/room'
 
 const TODAY = '2026-11-02'
 
-function room(
-  roomNumber: string,
-  status: RoomStatus,
-  availableFrom: string | null = null,
-  fees: { rent: number | null; commonFee: number | null } = { rent: 46000, commonFee: 12000 }
-) {
+function room(roomNumber: string, status: RoomStatus, availableFrom: string | null = null) {
+  const fees: { rent: number | null; commonFee: number | null } = { rent: 46000, commonFee: 12000 }
   return { roomNumber, status, availableFrom, ...fees }
 }
 
@@ -72,9 +68,9 @@ describe('toRoomAvailability', () => {
   it('prices a room at its rent plus its common fee, or not at all without either', () => {
     const { available } = toRoomAvailability(
       [
-        room('101', 'available', null, { rent: 41000, commonFee: 12000 }),
-        room('102', 'available', null, { rent: 41000, commonFee: null }),
-        room('103', 'available', null, { rent: null, commonFee: 12000 })
+        { ...room('101', 'available'), rent: 41000, commonFee: 12000 },
+        { ...room('102', 'available'), rent: 41000, commonFee: null },
+        { ...room('103', 'available'), rent: null, commonFee: 12000 }
       ],
       TODAY
     )

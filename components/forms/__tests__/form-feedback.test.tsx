@@ -1,5 +1,3 @@
-import { ContactForm } from '@/components/forms/contact-form'
-import { TourForm } from '@/components/forms/tour-form'
 import { CONTACT_EMAIL } from '@/lib/config'
 import { routerState } from '@/lib/__tests__/utils/router'
 import { act, screen, waitFor } from '@testing-library/react'
@@ -18,13 +16,15 @@ const { submitContactForm } = vi.hoisted(() => ({ submitContactForm: vi.fn() }))
 
 vi.mock('@/app/actions/contact.functions', () => ({ submitContactForm }))
 
+const other = { kind: 'other', house: undefined } as const
+
 beforeEach(() => {
   submitContactForm.mockReset().mockResolvedValue({ ok: true })
 })
 
 describe('form validation and feedback', () => {
   it('moves focus to the first invalid control', async () => {
-    renderForm(ContactForm)
+    renderForm(other)
 
     submitIncomplete()
 
@@ -32,7 +32,7 @@ describe('form validation and feedback', () => {
   })
 
   it('describes a field with both its description and its error', async () => {
-    renderForm(ContactForm)
+    renderForm(other)
 
     setInput('Email', 'jo@')
     submitIncomplete()
@@ -44,7 +44,7 @@ describe('form validation and feedback', () => {
   })
 
   it('clears a field’s error once it is corrected, leaving the others', async () => {
-    renderForm(ContactForm)
+    renderForm(other)
 
     setInput('Email', 'jo@')
     submitIncomplete()
@@ -59,16 +59,16 @@ describe('form validation and feedback', () => {
   })
 
   it('marks the message optional only where it is', () => {
-    const { unmount } = renderForm(TourForm)
+    const { unmount } = renderForm({ kind: 'tour' })
     expect(screen.getByRole('textbox', { name: /^Message \(optional\)$/ })).toBeInTheDocument()
     unmount()
 
-    renderForm(ContactForm)
+    renderForm(other)
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   })
 
   it('counts message characters against the limit', () => {
-    renderForm(ContactForm)
+    renderForm(other)
 
     setInput('Message', 'Hello')
 
@@ -78,7 +78,7 @@ describe('form validation and feedback', () => {
   it('blocks a second submit while the first is in flight', async () => {
     let settle!: (result: { ok: true }) => void
     submitContactForm.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
-    renderForm(ContactForm)
+    renderForm(other)
 
     fillSharedFields()
     submit()
@@ -93,7 +93,7 @@ describe('form validation and feedback', () => {
 
   it('keeps submit disabled until the bot check passes', async () => {
     const pass = holdTurnstile()
-    renderForm(ContactForm)
+    renderForm(other)
 
     const button = screen.getByRole('button', { name: /\bsubmit\b/i })
     expect(button).toBeDisabled()
@@ -104,7 +104,7 @@ describe('form validation and feedback', () => {
 
   it('says how else to reach us when the bot check cannot run', async () => {
     failTurnstile()
-    renderForm(ContactForm)
+    renderForm(other)
 
     const fallback = await screen.findByRole('alert')
     expect(fallback).toHaveTextContent(/\bcouldn’t load the verification\b/i)
@@ -114,7 +114,7 @@ describe('form validation and feedback', () => {
 
   it('keeps the visitor on the form when delivery fails', async () => {
     submitContactForm.mockResolvedValueOnce({ ok: false, code: 'delivery_failed' })
-    renderForm(ContactForm)
+    renderForm(other)
 
     fillSharedFields()
     submit()
@@ -127,7 +127,7 @@ describe('form validation and feedback', () => {
 
   it('asks the visitor to retry when the bot check rejects them', async () => {
     submitContactForm.mockResolvedValueOnce({ ok: false, code: 'verification_failed' })
-    renderForm(ContactForm)
+    renderForm(other)
 
     fillSharedFields()
     submit()

@@ -1,13 +1,14 @@
 import { routing } from '@/i18n/routing'
-import { ROOMS_CACHE_TAG } from '@/lib/cache-control'
+import { cacheHeaders, cacheTags, ROOMS_CACHE_TAG } from '@/lib/cache-control'
 import { getRoomAvailability, getRoomsByHouse } from '@/lib/rooms.server'
 import { toHouseNavItems } from '@/lib/transforms/nav'
 import { ContactTypeValues, HouseIdentifierValues } from '@/lib/types'
 import { z } from '@/lib/zod'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
+import { getResponseHeader, setResponseHeaders } from '@tanstack/react-start/server'
 import { LOADER_CONTENT_TYPES as TYPES } from './content-types'
 import { isDraftModeEnabled } from './draft-mode.server'
-import { sanityFetch, setCacheHeaders } from './fetch.server'
+import { sanityFetch } from './fetch.server'
 import {
   contactPageQuery,
   contactTypeQuery,
@@ -25,20 +26,21 @@ import {
 
 /*
  * One GET server function per route, each running a fixed set of queries: a
- * client navigation costs one request, and the CDN can cache it like a page
- * (see `cacheable`). Never accept a query from the client: the server holds
- * the read token.
+ * client navigation costs one request, and the CDN can cache it like a page.
+ * Never accept a query from the client: the server holds the read token.
  */
 
 /**
- * Lets the CDN cache the response like a page, unless it was rendered in draft
- * mode, tagged with the document `types` it reads (see `content-types.ts`) and
- * `extraTags` for purges beyond Sanity's.
+ * Lets the CDN cache the response like a page, unless rendered in draft mode,
+ * tagged with the document `types` it reads (see `content-types.ts`) and
+ * `extraTags`. While a page renders, its loaders share its response, so their
+ * tags add up: the page is purged whenever any of its data is.
  */
-const cacheable = (types: readonly string[], extraTags?: string[]) =>
+const cacheable = (types: readonly string[], extraTags: readonly string[] = []) =>
   createMiddleware({ type: 'function' }).server(async ({ next }) => {
     const result = await next()
-    setCacheHeaders(types, extraTags)
+    const tags = [getResponseHeader('Cache-Tag') ?? '', ...cacheTags(types, extraTags)]
+    setResponseHeaders(new Headers(cacheHeaders(isDraftModeEnabled(), tags)))
     return result
   })
 
@@ -51,20 +53,15 @@ export const getLocaleLayout = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.localeLayout)])
   .validator(byLocale)
   .handler(async ({ data: { locale } }) => {
-    const [{ data: settings }, { data: houses }] = await Promise.all([
-      sanityFetch({ query: settingsQuery, params: { locale } }),
-      sanityFetch({ query: housesNavQuery, params: { locale } })
+    const [settings, houses] = await Promise.all([
+      sanityFetch(settingsQuery, { locale }),
+      sanityFetch(housesNavQuery, { locale })
     ])
     return {
       settings,
-      // Transformed here to keep the work off the client.
-      houseItems: toHouseNavItems(houses, locale),
-      // For the house pages' tabs and the contact forms' house choice and rooms.
-      houseTitles: houses.map(({ slug, title, roomPricesFrom }) => ({
-        slug,
-        title,
-        roomPricesFrom
-      })),
+      // For the header, the house pages' tabs and the contact forms. Built here
+      // to keep the work off the client.
+      houses: toHouseNavItems(houses),
       isDraftMode: isDraftModeEnabled(),
       year: new Date().getFullYear()
     }
@@ -74,8 +71,8 @@ export const getHomePage = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.homePage, [ROOMS_CACHE_TAG])])
   .validator(byLocale)
   .handler(async ({ data: { locale } }) => {
-    const [{ data }, rooms] = await Promise.all([
-      sanityFetch({ query: homePageQuery, params: { locale } }),
+    const [data, rooms] = await Promise.all([
+      sanityFetch(homePageQuery, { locale }),
       getRoomsByHouse()
     ])
     return { ...data, rooms }
@@ -85,36 +82,24 @@ export const getFaqPage = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.faqPage)])
   .validator(byLocale)
   .handler(async ({ data: { locale } }) => {
-    const params = { locale }
     const [page, housesBuilding, pricingCategories, faqQuestions] = await Promise.all([
-      sanityFetch({ query: faqPageQuery, params }),
-      sanityFetch({ query: housesBuildingQuery, params }),
-      sanityFetch({ query: pricingCategoriesQuery, params }),
-      sanityFetch({ query: faqQuestionsQuery, params })
+      sanityFetch(faqPageQuery, { locale }),
+      sanityFetch(housesBuildingQuery, { locale }),
+      sanityFetch(pricingCategoriesQuery, { locale }),
+      sanityFetch(faqQuestionsQuery, { locale })
     ])
-    return {
-      page: page.data,
-      housesBuilding: housesBuilding.data,
-      pricingCategories: pricingCategories.data,
-      faqQuestions: faqQuestions.data
-    }
+    return { page, housesBuilding, pricingCategories, faqQuestions }
   })
 
 export const getContactLayout = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.contactLayout)])
   .validator(byLocale)
-  .handler(async ({ data: { locale } }) => {
-    const { data } = await sanityFetch({ query: contactPageQuery, params: { locale } })
-    return data
-  })
+  .handler(({ data: { locale } }) => sanityFetch(contactPageQuery, { locale }))
 
 export const getLegalNotice = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.legalNotice)])
   .validator(byLocale)
-  .handler(async ({ data: { locale } }) => {
-    const { data } = await sanityFetch({ query: legalNoticeQuery, params: { locale } })
-    return data
-  })
+  .handler(({ data: { locale } }) => sanityFetch(legalNoticeQuery, { locale }))
 
 export const getContactType = createServerFn({ method: 'GET' })
   // Only the move-in form offers rooms, but a function's tags are the same
@@ -122,9 +107,8 @@ export const getContactType = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.contactType, [ROOMS_CACHE_TAG])])
   .validator(byContactType)
   .handler(async ({ data: { locale, slug } }) => {
-    const [{ data: contactType }, rooms] = await Promise.all([
-      sanityFetch({ query: contactTypeQuery, params: { locale, slug } }),
-      // The rooms a visitor can ask to move into.
+    const [contactType, rooms] = await Promise.all([
+      sanityFetch(contactTypeQuery, { locale, slug }),
       slug === 'move-in' ? getRoomsByHouse() : null
     ])
     return { contactType, rooms }
@@ -135,19 +119,13 @@ export const getHousePage = createServerFn({ method: 'GET' })
   .validator(byHouse)
   .handler(async ({ data: { locale, house } }) => {
     const [page, rooms] = await Promise.all([
-      sanityFetch({ query: houseQuery, params: { locale, slug: house } }),
+      sanityFetch(houseQuery, { locale, slug: house }),
       getRoomAvailability(house)
     ])
-    return { house: page.data, rooms }
+    return { house: page, rooms }
   })
 
 export const getHouseGallery = createServerFn({ method: 'GET' })
   .middleware([cacheable(TYPES.houseGallery)])
   .validator(byHouse)
-  .handler(async ({ data: { locale, house } }) => {
-    const { data } = await sanityFetch({
-      query: houseGalleryQuery,
-      params: { locale, slug: house }
-    })
-    return data
-  })
+  .handler(({ data: { locale, house } }) => sanityFetch(houseGalleryQuery, { locale, slug: house }))

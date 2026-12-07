@@ -19,40 +19,17 @@ import {
   useClient,
   useFieldActions,
   useRelativeTime,
-  type BooleanInputProps,
-  type SanityClient
+  type BooleanInputProps
 } from 'sanity'
-import { describeError, describeHouse, type SyncDot } from './room-status'
-import { loadStatuses, useRoomSync } from './room-sync'
+import { describeError, describeHouse, type FinishedSync } from './room-status'
+import { loadStatuses, useRoomSync, type SyncState } from './room-sync'
 
-const SHARES_HOUSE = 'shares.house'
-
-const TIME_AGO = { useTemporalPhrase: true }
-
-/** "5 minutes ago", "2 hours ago", "yesterday"…, as the Studio words it, current while it shows. */
-function TimeAgo({ at }: { at: Date }) {
-  return (
-    <span style={{ color: 'var(--card-muted-fg-color)' }}>{useRelativeTime(at, TIME_AGO)}</span>
-  )
-}
-
-/** Renders again every minute, so a dot turns red when its sync gets too old while the Studio is open. */
-function useMinuteTick() {
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const timer = setInterval(() => setTick((tick) => tick + 1), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-}
-
-/** Each house's English title and hero image (a thumbnail URL), by its ID (`orange`…). */
+/** Each house's document ID, English title and hero image (a thumbnail URL). */
 interface HousePreview {
   _id: string
   title: string | null
   image: string | null
 }
-
-type HousePreviews = Record<string, HousePreview>
 
 const housesQuery = `*[_type == "house"]{
   _id,
@@ -64,42 +41,38 @@ const housesQuery = `*[_type == "house"]{
 interface Houses {
   /** From the site; undefined when it can't say. */
   statuses: HouseStatus[] | undefined
-  /** From the dataset; undefined when it fails, and the rows show the IDs, capitalized, and an icon. */
-  previews: HousePreviews | undefined
-}
-
-async function loadHouses(client: SanityClient): Promise<Houses> {
-  const [statuses, previews] = await Promise.all([
-    loadStatuses(),
-    client
-      .withConfig({ perspective: 'published' })
-      .fetch<Array<HousePreview & { slug: string }>>(housesQuery)
-      .then((rows) => Object.fromEntries(rows.map(({ slug, ...preview }) => [slug, preview])))
-      .catch(() => undefined)
-  ])
-  return { statuses, previews }
+  /** By house ID (`orange`…), from the dataset; undefined when it fails, and the rows show the IDs. */
+  previews: Record<string, HousePreview> | undefined
 }
 
 /**
  * The houses, loaded again once a sync this editor started finishes, and when
  * the editor comes back to the tab, as the hourly sync may have run since.
+ * The titles and images rarely change: they load once, the statuses each time.
  */
-function useHouses(client: SanityClient, syncedAt: Date | undefined) {
+function useHouses(syncedAt: Date | undefined) {
+  const client = useClient({ apiVersion: SANITY_API_VERSION })
   const [houses, setHouses] = useState<Houses>()
   // Only the latest load sets the houses: an older one may finish after it.
   const latest = useRef(0)
   const load = useEffectEvent(() => {
     const id = ++latest.current
-    // The titles and images rarely change: they load once (until they do), the statuses each time.
-    const previews = houses?.previews
-    const loading = previews
-      ? loadStatuses().then((statuses) => ({ statuses, previews }))
-      : loadHouses(client)
-    void loading.then((loaded) => id === latest.current && setHouses(loaded))
+    const previews =
+      houses?.previews ??
+      client
+        .withConfig({ perspective: 'published' })
+        .fetch<Array<HousePreview & { slug: string }>>(housesQuery)
+        .then((rows) => Object.fromEntries(rows.map(({ slug, ...preview }) => [slug, preview])))
+        .catch(() => undefined)
+    void Promise.all([loadStatuses(), previews]).then(([statuses, loaded]) => {
+      if (id === latest.current) setHouses({ statuses, previews: loaded })
+    })
   })
   useEffect(() => {
     load()
-    const onVisible = () => document.visibilityState === 'visible' && load()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load()
+    }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
@@ -109,9 +82,16 @@ function useHouses(client: SanityClient, syncedAt: Date | undefined) {
   return houses
 }
 
-function houseName(house: string) {
-  return house.charAt(0).toUpperCase() + house.slice(1)
+/** Renders again every minute, so a dot turns red when its sync gets too old while the Studio is open. */
+function useMinuteTick() {
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setTick((tick) => tick + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 }
+
+const houseName = (house: string) => house.charAt(0).toUpperCase() + house.slice(1)
 
 /**
  * A green or red dot, drawn as the Studio draws a document's state: its dot
@@ -119,25 +99,38 @@ function houseName(house: string) {
  * hidden from them.
  */
 function StatusDot({ ok, label }: { ok: boolean; label?: string }) {
+  const color = ok ? 'positive' : 'critical'
   return (
     <Text size={1}>
       <DotIcon
-        role={label ? 'img' : undefined}
+        role={label === undefined ? undefined : 'img'}
         aria-label={label}
-        aria-hidden={label ? undefined : true}
-        style={{
-          color: ok
-            ? 'var(--card-badge-positive-dot-color)'
-            : 'var(--card-badge-critical-dot-color)'
-        }}
+        aria-hidden={label === undefined ? true : undefined}
+        style={{ color: `var(--card-badge-${color}-dot-color)` }}
       />
     </Text>
   )
 }
 
-/** As the document lists show a document's state: a dot, and on hover, the state and when. */
-function SyncStatus({ ok, label, at }: SyncDot) {
-  return (
+/** "5 minutes ago", "2 hours ago", "yesterday"…, as the Studio words it, current while it shows. */
+function TimeAgo({ at }: { at: Date }) {
+  const ago = useRelativeTime(at, { useTemporalPhrase: true })
+  return <span style={{ color: 'var(--card-muted-fg-color)' }}>{ago}</span>
+}
+
+/**
+ * A house's row, as the Studio lists documents: image, title, subtitle and
+ * state (a dot, and on hover, the state and when), opening the house when
+ * clicked (once its document is known).
+ */
+function HouseRow(props: { status: HouseStatus; preview?: HousePreview; sync?: FinishedSync }) {
+  const { status, preview } = props
+  const { href, onClick } = useIntentLink({
+    intent: 'edit',
+    params: { id: preview?._id ?? '', type: 'house' }
+  })
+  const { subtitle, dot } = describeHouse(status, props.sync)
+  const state = (
     // The Studio's own tooltip spacing: the card's and the content's, 4px each.
     <Tooltip
       portal
@@ -145,13 +138,13 @@ function SyncStatus({ ok, label, at }: SyncDot) {
       placement="left"
       content={
         <Flex align="center" gap={2} padding={1}>
-          <StatusDot ok={ok} />
+          <StatusDot ok={dot.ok} />
           <Text size={1}>
-            {label}
-            {at && (
+            {dot.label}
+            {dot.at && (
               <>
                 {' - '}
-                <TimeAgo at={at} />
+                <TimeAgo at={dot.at} />
               </>
             )}
           </Text>
@@ -159,38 +152,17 @@ function SyncStatus({ ok, label, at }: SyncDot) {
       }
     >
       <Flex>
-        <StatusDot ok={ok} label={label} />
+        <StatusDot ok={dot.ok} label={dot.label} />
       </Flex>
     </Tooltip>
   )
-}
-
-/**
- * A house's row, as the Studio lists documents: image, title, subtitle and
- * state, opening the house when clicked (once its document is known).
- */
-function HouseRow({
-  house,
-  preview,
-  subtitle,
-  dot
-}: {
-  house: string
-  preview: HousePreview | undefined
-  subtitle: string
-  dot: SyncDot
-}) {
-  const { href, onClick } = useIntentLink({
-    intent: 'edit',
-    params: { id: preview?._id ?? '', type: 'house' }
-  })
   const row = (
     <DefaultPreview
-      title={preview?.title ?? houseName(house)}
+      title={preview?.title ?? houseName(status.house)}
       subtitle={subtitle}
       // The house documents' icon when there's no image, as the Studio does.
-      media={preview?.image ? <img src={preview.image} alt="" /> : <HomeIcon />}
-      status={<SyncStatus {...dot} />}
+      media={typeof preview?.image === 'string' ? <img src={preview.image} alt="" /> : <HomeIcon />}
+      status={state}
     />
   )
   if (!preview) return row
@@ -202,133 +174,106 @@ function HouseRow({
   )
 }
 
-/** The description, with shares.house linking to it. */
-function withSharesHouseLink(description: BooleanInputProps['schemaType']['description']) {
-  if (typeof description !== 'string' || !description.includes(SHARES_HOUSE)) return description
-  const [before, after] = description.split(SHARES_HOUSE, 2)
+/** What went wrong in the sync this editor ran; without the statuses, the failed houses too. */
+function syncErrors(sync: SyncState, statusesShown: boolean) {
+  const failed = sync.status === 'done' && !statusesShown ? sync.results : []
+  return [
+    ...failed.flatMap((result) =>
+      result.ok ? [] : [`${houseName(result.house)}: ${describeError(result.error)}`]
+    ),
+    ...(sync.status === 'error' ? [sync.message] : [])
+  ]
+}
+
+function SyncErrors({ errors, borderTop }: { errors: string[]; borderTop: boolean }) {
+  if (errors.length === 0) return null
   return (
-    <>
-      {before}
-      <a href={`https://${SHARES_HOUSE}/`} target="_blank" rel="noreferrer">
-        {SHARES_HOUSE}
-      </a>
-      {after}
-    </>
+    <Card borderTop={borderTop} padding={3} tone="critical">
+      <Stack gap={3}>
+        {errors.map((error) => (
+          <Text key={error} size={1}>
+            {error}
+          </Text>
+        ))}
+      </Stack>
+    </Card>
   )
 }
 
-export function RoomAvailabilityInput({
-  id,
-  path,
-  presence,
-  schemaType,
-  elementProps,
-  validation
-}: BooleanInputProps) {
-  const { ref: focusRef, onFocus, onBlur } = elementProps
-  const client = useClient({ apiVersion: SANITY_API_VERSION })
+/** Each house's sync status, and what went wrong, if anything. */
+function SyncCard({ focused, houses }: { focused: boolean; houses: Houses | undefined }) {
   const sync = useRoomSync()
   const done = sync.status === 'done' ? sync : undefined
-  const houses = useHouses(client, done?.finishedAt)
-  useMinuteTick()
-  const {
-    actions,
-    focused,
-    __internal_comments: comments,
-    __internal_slot: slot
-  } = useFieldActions()
-
-  // Without the statuses, the failed houses still show, on their own.
-  const failed = houses?.statuses ? [] : (done?.results.flatMap((r) => (r.ok ? [] : [r])) ?? [])
-  const card = Boolean(
-    houses?.statuses || failed.length > 0 || sync.status === 'error' || done?.purge === 'failed'
+  const statuses = houses?.statuses
+  const errors = syncErrors(sync, statuses !== undefined)
+  const purgeFailed = done?.purge === 'failed'
+  if (!statuses && errors.length === 0 && !purgeFailed) return null
+  return (
+    <Card
+      border
+      radius={2}
+      // The field has focus: the card shows the focus ring, as an array's
+      // does. An outline paints over the sections' backgrounds.
+      style={
+        focused
+          ? { outline: '1px solid var(--card-focus-ring-color)', outlineOffset: -1 }
+          : undefined
+      }
+    >
+      {statuses && (
+        <Stack gap={1} padding={1}>
+          {statuses.map((status) => (
+            <HouseRow
+              key={status.house}
+              status={status}
+              preview={houses.previews?.[status.house]}
+              sync={done}
+            />
+          ))}
+        </Stack>
+      )}
+      <SyncErrors errors={errors} borderTop={statuses !== undefined} />
+      {purgeFailed && (
+        <Card borderTop padding={3} tone="caution">
+          <Text size={1}>The house pages couldn’t be refreshed; the next sync will try again.</Text>
+        </Card>
+      )}
+    </Card>
   )
+}
 
+export function RoomAvailabilityInput(props: BooleanInputProps) {
+  const { ref, onFocus, onBlur } = props.elementProps
+  const sync = useRoomSync()
+  const houses = useHouses(sync.status === 'done' ? sync.finishedAt : undefined)
+  useMinuteTick()
+  const field = useFieldActions()
   return (
     // The Studio's own header, with presence, comments and the "…" menu.
     <FormField
-      __unstable_headerActions={actions}
-      __unstable_presence={presence}
-      __internal_comments={comments}
-      __internal_slot={slot}
-      inputId={id}
-      path={path}
-      title={schemaType.title}
-      description={withSharesHouseLink(schemaType.description)}
-      validation={validation}
+      __unstable_headerActions={field.actions}
+      __unstable_presence={props.presence}
+      __internal_comments={field.__internal_comments}
+      __internal_slot={field.__internal_slot}
+      inputId={props.id}
+      path={props.path}
+      title={props.schemaType.title}
+      description={props.schemaType.description}
+      validation={props.validation}
     >
       {/*
        * What the Studio focuses, as when Presentation opens this field: there's
        * no switch, only the menu's actions.
        */}
       <Box
-        ref={focusRef}
-        id={id}
+        ref={ref}
+        id={props.id}
         tabIndex={-1}
         onFocus={onFocus}
         onBlur={onBlur}
         style={{ outline: 'none' }}
       >
-        {card && (
-          <Card
-            border
-            radius={2}
-            // The field has focus: the card shows the focus ring, as an array's
-            // does. An outline paints over the sections' backgrounds.
-            style={
-              focused
-                ? { outline: '1px solid var(--card-focus-ring-color)', outlineOffset: -1 }
-                : undefined
-            }
-          >
-            {houses?.statuses && (
-              <Stack gap={1} padding={1}>
-                {houses.statuses.map((status) => {
-                  const { subtitle, dot } = describeHouse(
-                    status,
-                    done?.results.find((result) => result.house === status.house),
-                    done?.finishedAt
-                  )
-                  return (
-                    <HouseRow
-                      key={status.house}
-                      house={status.house}
-                      preview={houses.previews?.[status.house]}
-                      subtitle={subtitle}
-                      dot={dot}
-                    />
-                  )
-                })}
-              </Stack>
-            )}
-
-            {failed.length > 0 && (
-              <Card padding={3} tone="critical">
-                <Stack gap={3}>
-                  {failed.map((result) => (
-                    <Text key={result.house} size={1}>
-                      {houseName(result.house)}: {describeError(result.error)}
-                    </Text>
-                  ))}
-                </Stack>
-              </Card>
-            )}
-
-            {sync.status === 'error' && (
-              <Card borderTop={Boolean(houses?.statuses)} padding={3} tone="critical">
-                <Text size={1}>{sync.message}</Text>
-              </Card>
-            )}
-
-            {done?.purge === 'failed' && (
-              <Card borderTop padding={3} tone="caution">
-                <Text size={1}>
-                  The house pages couldn’t be refreshed; the next sync will try again.
-                </Text>
-              </Card>
-            )}
-          </Card>
-        )}
+        <SyncCard focused={field.focused === true} houses={houses} />
       </Box>
     </FormField>
   )

@@ -1,66 +1,245 @@
+import { OptionalLabel } from '@/components/forms/fields/fields'
+import { TurnstileWidget } from '@/components/forms/turnstile'
+import { useContactForm, type ContactFormProps } from '@/components/forms/use-contact-form'
+import { Button } from '@/components/ui/button'
 import {
-  contactFormDefaultValues,
-  FieldGroupPlaces,
-  FieldGroupUserAccount,
-  userAccountFieldBindings,
-  useAppForm,
-  useFormSubmit
-} from '@/components/forms'
-import { FormCard } from '@/components/forms/form-card'
-import { useGeneralInquirySchema } from '@/components/forms/schema'
-import { FieldSeparator } from '@/components/ui/field'
-import type { ContactFormConfig } from '@/lib/types/components'
-import type { HouseIdentifier, HouseTitles } from '@/lib/types'
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle
+} from '@/components/ui/card'
+import { Field, FieldGroup, FieldSeparator } from '@/components/ui/field'
+import { toRoomOptions } from '@/lib/rooms'
+import { HouseIdentifierValues } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { useSelector } from '@tanstack/react-form'
+import {
+  CakeIcon,
+  GlobeIcon,
+  Loader2Icon,
+  MailIcon,
+  PhoneIcon,
+  UserIcon,
+  type LucideIcon
+} from 'lucide-react'
+import { useTranslations } from 'use-intl'
 
-interface ContactFormProps extends ContactFormConfig {
-  houseTitles: HouseTitles
-  /** The house a fully booked house's page asks about, chosen from the start. */
-  house?: HouseIdentifier
-}
+const ACCOUNT_INPUTS: {
+  name: 'name' | 'age' | 'nationality' | 'email' | 'phone'
+  Icon: LucideIcon
+  input: React.ComponentProps<'input'>
+}[] = [
+  { name: 'name', Icon: UserIcon, input: { required: true, type: 'text', autoComplete: 'name' } },
+  {
+    name: 'age',
+    Icon: CakeIcon,
+    input: { required: true, type: 'number', min: 1, inputMode: 'numeric', autoComplete: 'off' }
+  },
+  {
+    name: 'nationality',
+    Icon: GlobeIcon,
+    input: { required: true, type: 'text', autoComplete: 'country-name' }
+  },
+  {
+    name: 'email',
+    Icon: MailIcon,
+    input: { required: true, type: 'email', autoComplete: 'email', spellCheck: false }
+  },
+  { name: 'phone', Icon: PhoneIcon, input: { type: 'tel', autoComplete: 'tel' } }
+]
 
-export function ContactForm({ title, description, fields, houseTitles, house }: ContactFormProps) {
-  const schema = useGeneralInquirySchema()
-  const { onSubmitInvalid, createOnSubmit, turnstile } = useFormSubmit()
-  const { account, message, privacyPolicy } = contactFormDefaultValues
-  const places = house ? [house] : contactFormDefaultValues.places
+type FormApi = ReturnType<typeof useContactForm>['form']
 
-  const form = useAppForm({
-    defaultValues: { places, account, message, privacyPolicy },
-    validators: [{ run: schema, triggers: [] }],
-    onSubmitInvalid,
-    onSubmit: createOnSubmit('other')
-  })
+export function ContactForm(props: ContactFormProps) {
+  const { kind, fields } = props
+  const rooms =
+    props.kind === 'move-in' && props.rooms !== null
+      ? toRoomOptions(props.rooms, HouseIdentifierValues)
+      : []
+  const { form, turnstile } = useContactForm(
+    props,
+    rooms.flatMap((house) => house.rooms)
+  )
 
   return (
-    <FormCard
-      title={title}
-      description={description}
-      formId="other-form"
-      form={form}
-      turnstile={turnstile}
-    >
-      <FieldGroupPlaces
-        fields={{ places: 'places' }}
-        form={form}
-        label={fields.places.label}
-        description={fields.places.description}
-        houseTitles={houseTitles}
+    <ContactFormCard form={form} turnstile={turnstile} {...props}>
+      <form.Field
+        name="places"
+        children={(field) => (
+          <field.PlacesField {...fields.places} houseTitles={props.houseTitles} />
+        )}
       />
+      <RequestFields {...props} form={form} options={rooms} />
       <FieldSeparator />
-      <FieldGroupUserAccount fields={userAccountFieldBindings} form={form} config={fields} />
+      <AccountFields form={form} fields={fields} />
       <FieldSeparator />
       <form.Field
         name="message"
+        children={(field) => <field.MessageField {...fields.message} required={kind === 'other'} />}
+      />
+      <form.Field name="privacyPolicy" children={(field) => <field.PrivacyPolicyField />} />
+    </ContactFormCard>
+  )
+}
+
+/** What the visit or move-in asks for: the rooms, the date, the hour or the stay. */
+function RequestFields({
+  form,
+  options,
+  kind,
+  fields,
+  houseTitles
+}: ContactFormProps & { form: FormApi; options: ReturnType<typeof toRoomOptions> }) {
+  const t = useTranslations('forms.fields.stay_duration.options')
+  // The "Rooms" field offers the rooms of the houses selected so far.
+  const places = useSelector(form.atom, (state) => state.values.places)
+  const groups = houseTitles
+    .filter((house) => places.includes(house.slug))
+    .map((house) => ({
+      house: house.slug,
+      title: house.title ?? house.slug,
+      pricesFrom: house.roomPricesFrom === true,
+      rooms: options.find((option) => option.house === house.slug)?.rooms ?? []
+    }))
+
+  return (
+    <>
+      {kind === 'move-in' && (
+        <form.Field name="rooms" children={(field) => <field.RoomsField groups={groups} />} />
+      )}
+      {kind !== 'other' && (
+        <form.Field
+          name="date"
+          children={(field) => <field.InputField required type="date" {...fields.date} />}
+        />
+      )}
+      {kind === 'tour' && (
+        <form.Field
+          name="hour"
+          children={(field) => <field.InputField type="time" {...fields.hour} />}
+        />
+      )}
+      {kind === 'move-in' && (
+        <form.Field
+          name="stayDuration"
+          children={(field) => (
+            <field.SelectField
+              {...fields.stayDuration}
+              options={[
+                { value: '1-month', label: t('one_month') },
+                { value: '3-months', label: t('three_month') },
+                { value: 'long-term', label: t('long_term') }
+              ]}
+            />
+          )}
+        />
+      )}
+    </>
+  )
+}
+
+/** Who is asking: gender, then the text inputs. */
+function AccountFields({ form, fields }: Pick<ContactFormProps, 'fields'> & { form: FormApi }) {
+  const t = useTranslations('forms.fields.gender.options')
+
+  return (
+    <>
+      <form.Field
+        name="account.gender"
         children={(field) => (
-          <field.MessageField
-            required
-            {...fields.message}
-            rows={6}
-            className="min-h-24 resize-none"
+          <field.SelectField
+            {...fields.gender}
+            options={[
+              { label: t('male'), value: 'male' },
+              { label: t('female'), value: 'female' }
+            ]}
           />
         )}
       />
-      <form.Field name="privacyPolicy" children={(field) => <field.PrivacyPolicyField />} />
-    </FormCard>
+      {ACCOUNT_INPUTS.map(({ name, Icon, input }) => (
+        <form.Field
+          key={name}
+          name={`account.${name}`}
+          children={(field) => (
+            <field.InputField
+              {...input}
+              {...fields[name]}
+              label={
+                input.required === true ? (
+                  fields[name].label
+                ) : (
+                  <OptionalLabel>{fields[name].label}</OptionalLabel>
+                )
+              }
+              icon={<Icon />}
+            />
+          )}
+        />
+      ))}
+    </>
+  )
+}
+
+/** The card around a form: its title, the form with Turnstile's widget, and the submit button. */
+function ContactFormCard({
+  form,
+  turnstile,
+  kind,
+  title,
+  description,
+  children
+}: ReturnType<typeof useContactForm> &
+  Pick<ContactFormProps, 'kind' | 'title' | 'description'> & { children: React.ReactNode }) {
+  const t = useTranslations('SubmitButton')
+  const isSubmitting = useSelector(form.atom, (state) => state.isSubmitting)
+  const formId = `${kind}-form`
+
+  return (
+    <Card className="mx-auto w-full sm:max-w-2xl">
+      {(title !== '' || description !== null) && (
+        <CardHeader>
+          {title !== '' && <CardTitle>{title}</CardTitle>}
+          {description !== null && <CardDescription>{description}</CardDescription>}
+        </CardHeader>
+      )}
+      <CardContent>
+        <form
+          id={formId}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void form.handleSubmit()
+          }}
+        >
+          <FieldGroup>{children}</FieldGroup>
+          <TurnstileWidget key={turnstile.widgetKey} onToken={turnstile.setToken} />
+        </form>
+      </CardContent>
+      <CardFooter>
+        <Field orientation="horizontal">
+          {/* Outside the <form>, so it submits through the native `form=` association. It waits for
+              Turnstile's token, without which the server would reject the submission. */}
+          <Button
+            type="submit"
+            form={formId}
+            disabled={isSubmitting || turnstile.token === undefined}
+            aria-busy={isSubmitting}
+            className="relative"
+          >
+            {/* Over the label, which stays in place (and named), so the button keeps its width while sending. */}
+            {isSubmitting && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                <Loader2Icon className="animate-spin" />
+              </span>
+            )}
+            <span className={cn(isSubmitting && 'opacity-0')}>{t('label')}</span>
+          </Button>
+        </Field>
+      </CardFooter>
+    </Card>
   )
 }

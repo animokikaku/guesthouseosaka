@@ -1,6 +1,6 @@
 import { createHouse, type Houses } from '@/lib/__tests__/utils/faq-fixtures'
 import { render, screen, within } from '@testing-library/react'
-import FAQCard from '../faq-card'
+import { FAQCard } from '../faq-card'
 
 vi.mock('@/components/image', () => import('@/components/__tests__/mocks/image'))
 
@@ -29,9 +29,7 @@ const houses: Houses = [
 
 describe('FAQCard', () => {
   it('heads the card with the CMS contact section and its note', () => {
-    render(
-      <FAQCard contactSection={contactSection} contactNote="Open 10:00–20:00" houses={houses} />
-    )
+    render(<FAQCard page={{ contactSection, contactNote: 'Open 10:00–20:00' }} houses={houses} />)
 
     expect(screen.getByRole('heading', { name: 'Still have questions?' })).toBeInTheDocument()
     expect(screen.getByText('Open 10:00–20:00')).toBeInTheDocument()
@@ -40,7 +38,7 @@ describe('FAQCard', () => {
   // The table (desktop) lists both numbers; the cards (mobile) dial the
   // international one, which works from anywhere.
   it('lets visitors call each house from Japan or from abroad', () => {
-    render(<FAQCard contactSection={null} houses={houses} />)
+    render(<FAQCard page={null} houses={houses} />)
 
     const table = screen.getByRole('table')
     const orange = within(table).getByRole('row', { name: /\bOrange House\b/ })
@@ -63,7 +61,7 @@ describe('FAQCard', () => {
   })
 
   it('leaves out the footer without a note', () => {
-    render(<FAQCard contactSection={contactSection} contactNote={null} houses={houses} />)
+    render(<FAQCard page={{ contactSection, contactNote: null }} houses={houses} />)
 
     expect(screen.queryByText('Open 10:00–20:00')).not.toBeInTheDocument()
   })
