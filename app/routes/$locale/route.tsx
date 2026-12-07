@@ -5,7 +5,6 @@ import { DraftModeContext } from '@/components/optimistic-array'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
 import { TailwindIndicator } from '@/components/tailwind-indicator'
-import { Toaster } from '@/components/ui/toast'
 import { intlConfig, loadMessages } from '@/i18n/messages'
 import { localeConfig, localeToPrefix, prefixToLocale, routing } from '@/i18n/routing'
 import { cacheHeaders } from '@/lib/cache-control'
@@ -16,14 +15,35 @@ import { getRequestOrigin } from '@/lib/request-origin'
 import { jsonLdScript, organizationJsonLd } from '@/lib/structured-data'
 import { getLocaleLayout } from '@/sanity/lib/loaders.functions'
 import { stegaClean } from '@sanity/client/stega'
-import { createFileRoute, notFound, Outlet } from '@tanstack/react-router'
+import { createFileRoute, notFound, Outlet, useMatchRoute } from '@tanstack/react-router'
 import { ThemeProvider } from 'next-themes'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { hasLocale, IntlProvider } from 'use-intl'
 
 // Only loaded in draft mode, keeping @sanity/visual-editing out of the bundle
 // for regular visitors.
 const DraftMode = lazy(() => import('@/components/draft-mode'))
+
+// Only the contact forms raise toasts (see `useContactForm`).
+const Toaster = lazy(() => import('@/components/ui/toast').then((m) => ({ default: m.Toaster })))
+
+/**
+ * Mounts the Toaster once the visitor enters the contact section, and keeps it
+ * mounted: a sent form's toast outlives the page that raised it. Other visits
+ * never load the toast code.
+ */
+function ContactToaster() {
+  const matchRoute = useMatchRoute()
+  const inContact = matchRoute({ to: '/$locale/contact', fuzzy: true }) !== false
+  const [needed, setNeeded] = useState(inContact)
+  if (inContact && !needed) setNeeded(true)
+
+  return needed ? (
+    <Suspense>
+      <Toaster />
+    </Suspense>
+  ) : null
+}
 
 export const Route = createFileRoute('/$locale')({
   // `/zh-cn` in the URL, `zh-CN` in code.
@@ -126,7 +146,7 @@ function LocaleLayout() {
             {settings && <SiteFooter settings={settings} year={year} />}
           </div>
           <TailwindIndicator />
-          <Toaster />
+          <ContactToaster />
           {isDraftMode && (
             <Suspense>
               <DraftMode />

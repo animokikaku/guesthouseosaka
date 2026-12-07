@@ -1,4 +1,3 @@
-import { z } from '@/lib/zod'
 import type { documentTypes } from '@/studio/schemaTypes'
 
 /**
@@ -24,8 +23,6 @@ export const LOADER_CONTENT_TYPES = {
 
 const contentTypes = new Set<string>(Object.values(LOADER_CONTENT_TYPES).flat())
 
-const webhookBodySchema = z.object({ _type: z.string() })
-
 /**
  * What to purge for a publish webhook's `{_id, _type}` body: its type when a
  * loader reads it, nothing for Sanity's own documents (assets show once a
@@ -39,9 +36,10 @@ export function typesToPurge(body: string): [string] | 'all' | null {
   } catch {
     return 'all'
   }
-  const parsed = webhookBodySchema.safeParse(json)
-  if (!parsed.success) return 'all'
-  const type = parsed.data._type
+  // A plain check: zod here would ship to every page, which reads this
+  // module's `LOADER_CONTENT_TYPES`.
+  const type = typeof json === 'object' && json !== null && '_type' in json ? json._type : null
+  if (typeof type !== 'string') return 'all'
   if (type.startsWith('sanity.') || type.startsWith('system.')) return null
   return contentTypes.has(type) ? [type] : 'all'
 }
