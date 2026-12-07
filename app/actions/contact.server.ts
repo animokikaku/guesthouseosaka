@@ -24,9 +24,10 @@ const contactFormSchema = createContactFormSchema()
  * build mode can't decide.
  */
 function recipient(places: HouseIdentifier[]) {
+  const [house, ...others] = places
   switch (__DEPLOY_ENV__) {
     case 'production':
-      return places.length === 1 ? `${places.join('')}@${CONTACT_EMAIL_DOMAIN}` : CONTACT_EMAIL
+      return others.length === 0 ? `${house}@${CONTACT_EMAIL_DOMAIN}` : CONTACT_EMAIL
     case 'preview':
       return 'delivered+guesthouseosaka@resend.dev'
     case 'development':
