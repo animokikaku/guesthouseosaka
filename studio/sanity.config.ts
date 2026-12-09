@@ -17,7 +17,6 @@ export default defineConfig({
   projectId: SANITY_PROJECT_ID,
   dataset: env.VITE_SANITY_DATASET,
   tasks: { enabled: false },
-  scheduledPublishing: { enabled: false },
   scheduledDrafts: { enabled: false },
   releases: { enabled: false },
   schema: { types: schemaTypes },

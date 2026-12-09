@@ -12,15 +12,13 @@ import { Box, Card, Flex, Stack, Text } from '@sanity/ui'
 import { Tooltip } from '@sanity/ui/tooltip'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useIntentLink } from 'sanity/router'
+import { DefaultPreview, useClient, type BooleanInputProps } from 'sanity'
+import { useRelativeTime } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver'
 import {
-  DefaultPreview,
   FormField,
   PreviewCard,
-  useClient,
-  useFieldActions,
-  useRelativeTime,
-  type BooleanInputProps
-} from 'sanity'
+  useFieldActions
+} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
 import { describeError, describeHouse, type FinishedSync } from './room-status'
 import { loadStatuses, useRoomSync, type SyncState } from './room-sync'
 
