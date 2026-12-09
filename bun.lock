@@ -28,7 +28,7 @@
         "cn": "^0.5.2",
         "drizzle-orm": "^0.45.4",
         "embla-carousel-react": "^8.6.0",
-        "groq": "^6.28.0",
+        "groq": "^7.0.0",
         "ky": "^2.2.0",
         "lucide-react": "^1.89.0",
         "negotiator": "^1.1.0",
@@ -2011,7 +2011,7 @@
 
     "graceful-fs": ["graceful-fs@4.2.10", "", {}, "sha512-9ByhssR2fPVsNZj478qUUbKfmL0+t5BDVyjShtyZZLiK7ZDAArFFfopyOTj0M05wE2tJPisA4iTnnXl2YoPvOA=="],
 
-    "groq": ["groq@6.28.0", "", {}, "sha512-sSFe2FU2esWQwWSSRjNmByLGjO/oQs362DemOzaZwUPatsHz2+3hfXucalrX2XyXm88FEqXqzuQ1dj6YEGIKhg=="],
+    "groq": ["groq@7.0.0", "", {}, "sha512-xqYVaQTR9CpJUyI6Pt+cXC8D7Rck8Prxhm31bw74xreYtH0qV+FUKQuoJU6cRJ9anZ8qM807xk/kkNorCLf8ig=="],
 
     "groq-js": ["groq-js@2.0.4", "", { "dependencies": { "obug": "^2.1.3" } }, "sha512-JMwFUthicASg5BiUZCt+k/OwC8icvrSHrsTH0Ri5I0b/zK41nfYc13sjzRDkdTUvt9N1dy6u3v9jCftH4iWHpg=="],
 
@@ -3159,6 +3159,8 @@
 
     "@sanity/codegen/chokidar": ["chokidar@3.6.0", "", { "dependencies": { "anymatch": "~3.1.2", "braces": "~3.0.2", "glob-parent": "~5.1.2", "is-binary-path": "~2.1.0", "is-glob": "~4.0.1", "normalize-path": "~3.0.0", "readdirp": "~3.6.0" }, "optionalDependencies": { "fsevents": "~2.3.2" } }, "sha512-7VT13fmjotKpGipCW9JEQAusEPE+Ei8nl6/g4FBAmIm0GOOLMua9NDDo/DWp0ZAxCr3cPq5ZpBqmPAQgDda2Pw=="],
 
+    "@sanity/codegen/groq": ["groq@6.28.0", "", {}, "sha512-sSFe2FU2esWQwWSSRjNmByLGjO/oQs362DemOzaZwUPatsHz2+3hfXucalrX2XyXm88FEqXqzuQ1dj6YEGIKhg=="],
+
     "@sanity/eventsource/eventsource": ["eventsource@2.0.2", "", {}, "sha512-IzUmBGPR3+oUG9dUeXynyNmf91/3zUSJg1lCktzKw47OXuhco54U3r9B7O4XX+Rb1Itm9OZ2b0RkTs10bICOxA=="],
 
     "@sanity/import/@sanity/mutator": ["@sanity/mutator@6.27.0", "", { "dependencies": { "@sanity/diff-match-patch": "^3.2.1", "@sanity/types": "6.27.0", "@sanity/uuid": "^3.0.3", "dequal": "^2.0.3", "obug": "^3.0.0" } }, "sha512-XOO51cJqJXCqBEvFvMz/QDZwSTn5H+Ic4GemEScWbUnWdM+4JfCggGeXLcKS6kOv8Qku9sqiDK8LIzfcAGKjbQ=="],
@@ -3180,6 +3182,8 @@
     "@sanity/sdk/@sanity/bifur-client": ["@sanity/bifur-client@2.0.2", "", { "dependencies": { "nanoid": "^6.0.1", "rxjs": "^7.8.2" } }, "sha512-TL37rSZLXAcjGCAVuGXXatvFhfwLaGlxKK5ghBdQJ0ZvilmXt2AYSp/ww3/AhWH3/9afayaJ/mFs3d1fl1UWwg=="],
 
     "@sanity/sdk/@sanity/id-utils": ["@sanity/id-utils@1.1.0", "", { "dependencies": { "@sanity/uuid": "^3.0.2", "ts-brand": "^0.2.0" } }, "sha512-A+DujVHCO3/+0DuzinmfCRQacIWVIherK0AHqFDoDOSgxx+Bur1kLhzX8fn7PdB2uZilxu2zWOr+UaGcj5zGbA=="],
+
+    "@sanity/sdk/groq": ["groq@6.28.0", "", {}, "sha512-sSFe2FU2esWQwWSSRjNmByLGjO/oQs362DemOzaZwUPatsHz2+3hfXucalrX2XyXm88FEqXqzuQ1dj6YEGIKhg=="],
 
     "@sanity/util/@sanity/types": ["@sanity/types@7.0.0", "", { "dependencies": { "@sanity/client": "^8.18.0" }, "peerDependencies": { "@types/react": "*" } }, "sha512-rx/B5M+ik/HFDZjWnRqlyGYj3dPNKFWPtK/2wpWMwCO35xPGg6k+uLElbrqHF2Avp+6GmLbMP88D8Lg1+zxCtQ=="],
 
