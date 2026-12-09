@@ -231,10 +231,9 @@ export default defineConfig(({ command }) => {
     plugins: [
       checkPublicEnv(deployEnv),
       // Builds and runs the server in workerd, configured by cloudflare.config.ts;
-      // it must come before Start's. The Worker's types are written by hand in
-      // types/cloudflare-workers.d.ts.
+      // it must come before Start's. It also writes the Worker's types to
+      // .cloudflare/types, like `bun run types`.
       cloudflare({
-        types: { generate: false },
         // The plugin (2.0.1) turns the `default` entry of `exports` into
         // `export const default`, which workerd can't parse, so `bun dev` fails
         // to start. The entry only turns off Workers Cache, which dev doesn't

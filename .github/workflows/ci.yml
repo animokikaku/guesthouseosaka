@@ -85,6 +85,12 @@ jobs:
           # Component coverage for Codecov (see playwright/coverage.ts).
           COVERAGE: '1'
 
+      # The E2E suite builds the Worker as `bun run deploy` does, so check that
+      # cf accepts that build before Workers Builds deploys it from main. The
+      # dry run needs no Cloudflare credentials and uploads nothing.
+      - name: Check the Worker deploys
+        run: bunx cf deploy --prebuilt --dry-run
+
       - name: Upload component coverage to Codecov
         uses: codecov/codecov-action@v7
         with:

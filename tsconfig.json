@@ -20,6 +20,6 @@
     },
     "allowImportingTsExtensions": true
   },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.mts"],
-  "exclude": ["node_modules", "e2e", "dist", ".tanstack", ".cloudflare", ".sanity"]
+  "include": ["**/*.ts", "**/*.tsx", "**/*.mts", ".cloudflare/types"],
+  "exclude": ["node_modules", "e2e", "dist", ".tanstack", ".sanity"]
 }
