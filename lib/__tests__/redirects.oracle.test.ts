@@ -31,7 +31,7 @@ zh-tw`) or an old prefix (`jp`; `zh`, `zh-hans`, `zh-sg`; `zh-hant`, `zh-hk`,
 with the rest of the path; or none, when an endpoint or file keeps its path
 and any other path gets the visitor's language in front. The page after a
 locale is current, renamed (`orange-house`, `oranged` → `orange`;
-`<house>/access` → `<house>`) or removed (`banana` and `melon` with anything
+`<house>/access` and `<house>/index.html` → `<house>`) or removed (`banana` and `melon` with anything
 below them, a list of old pages → the home page; `reservation`, `booking`,
 `contact-us` → `contact`).
 
@@ -57,6 +57,9 @@ Decisions by melkir (GitHub melkir):
 - 2026-12-06 (delegated): `//faq` stays two hops in the app. TanStack Start
   answers a pathname starting with `//` with its own 308 before the
   middleware runs; the decision is still judged on such a path.
+- 2026-12-09: a house's old `index.html` (`/en/orange/index.html`, still
+  linked and fetched daily) goes to the house page, under any prefix, like
+  `<house>/access`. Unprefixed, it stays a file and passes through.
 
 The model rebuilds the canonical path from the pathname with its own tables
 (restated from the redirect comments and e2e/routing.spec.ts, never imported)
@@ -213,6 +216,7 @@ const PAGE_WORDS = [
   'Orange-House',
   'x.png',
   'favicon.ico',
+  'index.html',
   ''
 ]
 const TAGS = [
@@ -341,7 +345,14 @@ interface Expected {
   /** The redirect owed, or undefined when the request is already canonical. */
   redirect: { location: string; status: 307 | 308; headers: Record<string, string> } | undefined
   /** The page rule the rest of the path matched, if any. */
-  page: 'renamed' | 'house access' | 'removed house' | 'removed page' | 'contact' | undefined
+  page:
+    | 'renamed'
+    | 'house access'
+    | 'house index'
+    | 'removed house'
+    | 'removed page'
+    | 'contact'
+    | undefined
   /** The development Studio's root previews this origin, as a `preview` parameter. */
   preview: string | undefined
 }
@@ -357,6 +368,8 @@ function mapPage(rest: ReadonlyArray<string>): {
     return { rest: [RENAMED_PAGES[first]], page: 'renamed' }
   if (rest.length === 2 && HOUSES.includes(first) && second === 'access')
     return { rest: [first], page: 'house access' }
+  if (rest.length === 2 && HOUSES.includes(first) && second === 'index.html')
+    return { rest: [first], page: 'house index' }
   if (rest.length === 1 && REMOVED_PAGES.includes(first)) return { rest: [], page: 'removed page' }
   if (rest.length === 1 && CONTACT_PAGES.includes(first))
     return { rest: ['contact'], page: 'contact' }
@@ -486,6 +499,7 @@ const STATES = [
   'prefix only after slash',
   'renamed page',
   'house access',
+  'house index',
   'removed house',
   'removed page',
   'contact page',
@@ -534,6 +548,7 @@ function reached(plan: Plan): Iterable<State> {
   )
   add('renamed page', expected.page === 'renamed')
   add('house access', expected.page === 'house access')
+  add('house index', expected.page === 'house index')
   add('removed house', expected.page === 'removed house')
   add('removed page', expected.page === 'removed page')
   add('contact page', expected.page === 'contact')
@@ -638,6 +653,16 @@ const constructed: ReadonlyArray<{
     name: '/fr/apple/access',
     enters: ['house access'],
     build: (b) => build(b, { prefix: at('fr'), rest: ['apple', 'access'] })
+  },
+  {
+    name: '/en/orange/index.html',
+    enters: ['house index'],
+    build: (b) => build(b, { prefix: at('en'), rest: ['orange', 'index.html'] })
+  },
+  {
+    name: '/JP/lemon/index.html/',
+    enters: ['house index', 'old prefix in wrong case', 'trailing slash'],
+    build: (b) => build(b, { prefix: at('jp', 3), rest: ['lemon', 'index.html'], trailing: 1 })
   },
   {
     name: '/ja/melon/gallery',
