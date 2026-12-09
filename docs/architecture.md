@@ -96,10 +96,9 @@ public/                # Static assets only
 - `bun run deploy` builds with `DEPLOY_ENV=production`, applies the D1 migrations and deploys the
   `guesthouseosaka` Worker on the animokikaku account with the `cf` CLI, then warms the cache;
   `bun run deploy:preview` builds with `DEPLOY_ENV=preview` and creates a Worker Preview named
-  after the current branch. Workers Builds only deploys `main`, so run it by hand when a branch
-  needs showing before it merges. `cloudflare.config.ts` gives Previews only the
-  database (their secrets are the dashboard's Previews Base settings) and is otherwise the same
-  for every deployment, so
+  after the branch, which Workers Builds runs for every other branch. `cloudflare.config.ts`
+  leaves the production-only secrets out of Previews (theirs are the dashboard's Previews Base
+  settings) and is otherwise the same for every deployment, so
   `vite.config.ts` reads `DEPLOY_ENV` from the shell (unset is `development`) and builds it in as
   `__DEPLOY_ENV__`. Only
   `DEPLOY_ENV=production` lets the contact form email the houses' inboxes; `preview` sends to
