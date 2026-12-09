@@ -55,8 +55,12 @@ const MOVED_PAGES = new Map([
   ['/booking', '/contact'],
   ['/contact-us', '/contact']
 ])
-// Each house's access page is now part of its own page.
-for (const house of HouseIdentifierValues) MOVED_PAGES.set(`/${house}/access`, `/${house}`)
+// Each house's access page is now part of its own page, and its old static
+// `index.html` is the page itself.
+for (const house of HouseIdentifierValues) {
+  MOVED_PAGES.set(`/${house}/access`, `/${house}`)
+  MOVED_PAGES.set(`/${house}/index.html`, `/${house}`)
+}
 
 /** Removed houses, with everything below them. */
 const REMOVED_HOUSES = /^\/(?:banana|melon)(?:\/|$)/

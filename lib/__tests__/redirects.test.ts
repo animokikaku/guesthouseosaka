@@ -23,6 +23,7 @@ describe('resolveRedirect', () => {
     ['/en/orange-house', '/en/orange'],
     ['/zh-tw/oranged', '/zh-tw/orange'],
     ['/fr/apple/access', '/fr/apple'],
+    ['/en/orange/index.html', '/en/orange'],
     ['/en/banana', '/en'],
     ['/ja/melon/gallery', '/ja'],
     ['/en/blog', '/en'],
