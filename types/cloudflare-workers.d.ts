@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
-// The Worker's own bindings and secrets (see wrangler.jsonc), on top of the
+// The Worker's own bindings and secrets (see cloudflare.config.ts), on top of the
 // Workers runtime types.
 declare namespace Cloudflare {
   interface Env {

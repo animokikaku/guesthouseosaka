@@ -142,6 +142,7 @@
     "app/routeTree.gen.ts",
     "components/ui/**",
     "sanity.types.ts",
+    ".cloudflare/**",
     ".wrangler/**",
     "**/node_modules/**",
     "**/dist/**",

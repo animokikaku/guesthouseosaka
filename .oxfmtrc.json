@@ -15,6 +15,7 @@
     "sanity.types.ts",
     "schema.json",
     "app/routeTree.gen.ts",
+    ".cloudflare/**",
     ".wrangler/**",
     "**/.sanity/**",
     "lib/rooms-sync/__tests__/fixtures/**"

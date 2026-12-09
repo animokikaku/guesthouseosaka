@@ -91,22 +91,29 @@ public/                # Static assets only
 ### Hosting
 
 - Cloudflare Workers, through `@cloudflare/vite-plugin` (in `vite.config.ts`), configured by
-  `wrangler.jsonc`: `bun dev` and `bun run start` (a preview of the build) both run the server in
-  workerd
+  `cloudflare.config.ts`: `bun dev` and `bun run start` (a preview of the build) both run the
+  server in workerd
 - `bun run deploy` builds with `DEPLOY_ENV=production`, applies the D1 migrations and deploys the
-  `guesthouseosaka` Worker on the animokikaku account with Wrangler, then warms the cache;
+  `guesthouseosaka` Worker on the animokikaku account with the `cf` CLI, then warms the cache;
   `bun run deploy:preview` builds with `DEPLOY_ENV=preview` and creates a Worker Preview, which
-  Workers Builds runs for every other branch. `wrangler.jsonc` is the same for every deployment, so
+  Workers Builds runs for every other branch. `cloudflare.config.ts` gives Previews only the
+  database (their secrets are the dashboard's Previews Base settings) and is otherwise the same
+  for every deployment, so
   `vite.config.ts` reads `DEPLOY_ENV` from the shell (unset is `development`) and builds it in as
   `__DEPLOY_ENV__`. Only
   `DEPLOY_ENV=production` lets the contact form email the houses' inboxes; `preview` sends to
   Resend's test inbox
+- Both deploy scripts run `vite build` and then deploy its output with `cf … --prebuilt`:
+  `cf build`, and `cf deploy` without `--prebuilt`, refuse to run at the root of a workspace (the
+  repository's `package.json` lists `studio`). `CLOUDFLARE_PREVIEW_BUILD=true` is what `cf
+  previews deploy` would set to make it a Preview build. `cf` doesn't reuse Wrangler's login:
+  run `bunx cf auth login` once before `bun run deploy`
 - `guesthouseosaka.com` is the Worker's custom domain. Cloudflare attaches it only while no other
   DNS record uses the hostname; production has no workers.dev address, Worker Previews keep theirs
-- Secrets are set with `bunx wrangler secret put`; locally they come from `.env` (`env.example`
+- Secrets are set with `bunx cf workers secrets update <NAME> --worker guesthouseosaka`; locally they come from `.env` (`env.example`
   is the template). A production build refuses `VITE_*` values from `.env`, so a deploy only gets
   them from the shell (Workers Builds' build variables)
-- Workers Cache (`cache` in `wrangler.jsonc`) serves pages and server-function GETs
+- Workers Cache (`cache` in `cloudflare.config.ts`) serves pages and server-function GETs
   from Cloudflare's cache by their `Cache-Control`, without rendering them; check
   `Cf-Cache-Status`. Zone Cache Rules don't apply to it, so the Worker's entry
   (`app/worker.ts`) is an uncached gateway in front of the cached `Site` entrypoint that renders
@@ -131,7 +138,7 @@ public/                # Static assets only
   Transform Rule on the zone: `Cache-Control: public, max-age=31536000, immutable` for a 200 under
   `/assets/` (file names carry a content hash) and `nosniff` on every response
 - `bun run test:e2e:preview` builds the `preview` environment locally and sends one real
-  contact email to Resend's test inbox: workerd runs the bundle `wrangler deploy` uploads, so
+  contact email to Resend's test inbox: workerd runs the bundle `cf deploy` uploads, so
   this checks the Resend key and sending domain without deploying. It runs locally with
   Turnstile's test keys; a deployed Preview runs the real challenge, which stops the automated
   browser, so check one by submitting its contact form by hand
@@ -188,8 +195,8 @@ hand, `curl -I` it and read `cf-cache-status` and the data center at the end of 
 
 ### Environment
 
-- `secrets.required` in `wrangler.jsonc` lists the Worker's secrets: `wrangler deploy` refuses to
-  ship while one is missing, and local runs pass only those from `.env`, so add a new one there
+- The `bindings.secret()` entries in `cloudflare.config.ts` list the Worker's secrets: `cf deploy`
+  refuses to ship while one is missing, and local runs pass only those from `.env`, so add a new one there
   and to `types/cloudflare-workers.d.ts`
 - Server code reads secrets through `env` from `@/env`, which re-exports `cloudflare:workers`
 - Public settings (`VITE_*`) are checked by `validatePublicEnv` in `vite.config.ts` when building,

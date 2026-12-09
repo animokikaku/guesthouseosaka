@@ -47,7 +47,7 @@ const buildAndStart = (command: string) => ({
  * built with the stand-in's URL, so its submissions reach the real Resend API.
  *
  * `bun run test:e2e:preview` (E2E_REAL_EMAIL) builds the preview environment
- * instead, without the stand-in: workerd runs the same bundle `wrangler deploy`
+ * instead, without the stand-in: workerd runs the same bundle `cf deploy`
  * uploads, and `DEPLOY_ENV=preview` sends its one email to Resend's test
  * inbox with the key from `.env`.
  */
@@ -62,12 +62,7 @@ function webServer(): PlaywrightTestConfig['webServer'] {
     },
     {
       ...buildAndStart('bun run build'),
-      env: {
-        RESEND_BASE_URL: RESEND_MOCK_BASE_URL,
-        // The server runs in workerd, which only sees the shell's variables
-        // (CI's secrets) when asked to.
-        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'true'
-      }
+      env: { RESEND_BASE_URL: RESEND_MOCK_BASE_URL }
     }
   ]
 }

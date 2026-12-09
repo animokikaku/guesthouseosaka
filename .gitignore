@@ -11,9 +11,8 @@
 /blob-report/
 /playwright/.cache/
 
-# TanStack Start's build cache, and wrangler state (`bun run deploy:preview`)
+# TanStack Start's build cache
 /.tanstack/
-.wrangler/
 
 # misc
 .DS_Store
@@ -44,8 +43,10 @@ backup/
 # vitest artifacts (reports, blob reports, attachments)
 /.vitest/
 
-# void: leftover local state from before Wrangler
+# void and wrangler: leftover local state from before cf
 /.void/
+/.wrangler/
 
-# Cloudflare build output, written by its Vite plugin
+# Cloudflare's build output and local state (the local D1), written by its Vite
+# plugin and cf
 /.cloudflare/

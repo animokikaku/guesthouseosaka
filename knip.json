@@ -29,6 +29,7 @@
         "app/router.tsx",
         "app/start.ts",
         "app/worker.ts",
+        "cloudflare.config.ts",
         "db/schema.ts"
       ],
       "ignoreDependencies": ["cloudflare"]
