@@ -23,7 +23,9 @@ export class Site extends WorkerEntrypoint {
   }
 }
 
-export default {
+// Typed up front: `ctx.exports` is inferred from this module, so inferring this
+// object too would be circular.
+const gateway: ExportedHandler = {
   async fetch(request, _env, ctx) {
     // Tracking parameters are dropped before rendering, not only from the key,
     // so a cached page never carries one visitor's campaign to the next.
@@ -45,4 +47,6 @@ export default {
     redirect.headers.set('location', withTrackingParams(location, tracking))
     return redirect
   }
-} satisfies ExportedHandler
+}
+
+export default gateway

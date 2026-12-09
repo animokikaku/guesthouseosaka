@@ -198,8 +198,12 @@ hand, `curl -I` it and read `cf-cache-status` and the data center at the end of 
 ### Environment
 
 - The `bindings.secret()` entries in `cloudflare.config.ts` list the Worker's secrets: `cf deploy`
-  refuses to ship while one is missing, and local runs pass only those from `.env`, so add a new one there
-  and to `types/cloudflare-workers.d.ts`
+  refuses to ship while one is missing, and local runs pass only those from `.env`, so add a new one
+  there too. Previews declare only the ones in the dashboard's Previews Base settings
+- The Worker's types (`Env`, `ctx.exports` and the Workers runtime) are generated from
+  `cloudflare.config.ts` into `.cloudflare/types/` (gitignored) by `bun run types`, which
+  `bun install`, `bun dev` and the build also run. A secret only production declares is optional
+  in `Env`
 - Server code reads secrets through `env` from `@/env`, which re-exports `cloudflare:workers`
 - Public settings (`VITE_*`) are checked by `validatePublicEnv` in `vite.config.ts` when building,
   inlined by Vite and read from `lib/env.ts`, through `import.meta.env`, so the Studio and the

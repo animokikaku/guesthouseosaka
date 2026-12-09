@@ -1,19 +1,31 @@
 import { bindings, defineConfig, exports } from 'cf/config'
+// A gateway that shapes the cache key, in front of the app (see app/worker.ts).
+// Imported as a Worker so the generated types know its exports (`ctx.exports`).
+import * as entrypoint from './app/worker.ts' with { type: 'cf-worker' }
 
-// Rooms synced from shares.house (see docs/rooms.md and db/index.ts). Its
-// migrations are in db/migrations, passed to `cf d1 migrations apply` by the
-// `db:migrate` and `deploy` scripts.
-const ROOMS_DB = bindings.d1({
-  name: 'guesthouseosaka-rooms',
-  id: '0924c651-cb96-42e8-9789-692c06b7baef'
-})
+// The Worker's bindings, typed into `Env` by `bun run types` (and by `bun dev`
+// and the build) in .cloudflare/types. Secrets come from `.env` or the shell
+// locally; deployed ones are set with `cf workers secrets update <NAME>`, and
+// Worker Previews (`bun run deploy:preview`) get theirs from the dashboard's
+// Previews Base settings (Settings → Variables and secrets → Previews Base).
+const env = {
+  // Rooms synced from shares.house (see docs/rooms.md and db/index.ts). Its
+  // migrations are in db/migrations, passed to `cf d1 migrations apply` by the
+  // `db:migrate` and `deploy` scripts.
+  ROOMS_DB: bindings.d1({
+    name: 'guesthouseosaka-rooms',
+    id: '0924c651-cb96-42e8-9789-692c06b7baef'
+  }),
+  SANITY_API_READ_TOKEN: bindings.secret(),
+  RESEND_API_KEY: bindings.secret(),
+  TURNSTILE_SECRET_KEY: bindings.secret()
+}
 
 export default defineConfig(({ isPreview }) => ({
   accountId: '5f8fd45c341a983aff5d6b8b01f88ee1',
   worker: {
     name: 'guesthouseosaka',
-    // A gateway that shapes the cache key, in front of the app (see app/worker.ts).
-    entrypoint: './app/worker.ts',
+    entrypoint,
     compatibilityDate: '2026-10-25',
     // `node:async_hooks` and `node:crypto`.
     compatibilityFlags: ['nodejs_compat'],
@@ -39,20 +51,11 @@ export default defineConfig(({ isPreview }) => ({
       enabled: true,
       traces: { enabled: true }
     },
+    // Production only, so `Env` types them as optional: Previews refuse
+    // Sanity's publish webhook (app/routes/api/revalidate.ts, unset locally
+    // too) and the room sync's schedule (app/routes/api/sync-rooms.ts).
     env: isPreview
-      ? // Worker Previews (`bun run deploy:preview`) get their secrets from the
-        // Previews Base settings in the dashboard (Settings → Variables and
-        // secrets → Previews Base), so they declare only the database.
-        { ROOMS_DB }
-      : {
-          // Locally they come from `.env` or the shell; deployed ones are set
-          // with `cf workers secrets update <NAME>`.
-          SANITY_API_READ_TOKEN: bindings.secret(),
-          RESEND_API_KEY: bindings.secret(),
-          TURNSTILE_SECRET_KEY: bindings.secret(),
-          SANITY_WEBHOOK_SECRET: bindings.secret(),
-          SYNC_TOKEN: bindings.secret(),
-          ROOMS_DB
-        }
+      ? env
+      : { ...env, SANITY_WEBHOOK_SECRET: bindings.secret(), SYNC_TOKEN: bindings.secret() }
   }
 }))
