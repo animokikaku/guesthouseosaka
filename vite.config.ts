@@ -15,7 +15,7 @@ const deployEnvs = ['development', 'preview', 'production'] as const
 
 /**
  * Which deployment this build is, from the shell (see the `deploy` scripts);
- * unset is `development`. `wrangler.jsonc` is the same for every deployment, so
+ * unset is `development`. `cloudflare.config.ts` is the same for every deployment, so
  * the build carries it: as `__DEPLOY_ENV__`, and as the Sanity dataset,
  * `production` only for production builds. Set in `process.env` before Vite
  * loads `.env`, where a `VITE_*` there would lose.
@@ -170,7 +170,7 @@ function createLazyOnlyCheck() {
   }
 }
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   const deployEnv = readDeployEnv()
   const isLazyOnly = createLazyOnlyCheck()
 
@@ -230,9 +230,22 @@ export default defineConfig(() => {
     },
     plugins: [
       checkPublicEnv(deployEnv),
-      // Builds and runs the server in workerd, configured by wrangler.jsonc; it
-      // must come before Start's.
-      cloudflare({ viteEnvironment: { name: 'ssr' } }),
+      // Builds and runs the server in workerd, configured by cloudflare.config.ts;
+      // it must come before Start's. The Worker's types are written by hand in
+      // types/cloudflare-workers.d.ts.
+      cloudflare({
+        types: { generate: false },
+        // The plugin (2.0.1) turns the `default` entry of `exports` into
+        // `export const default`, which workerd can't parse, so `bun dev` fails
+        // to start. The entry only turns off Workers Cache, which dev doesn't
+        // have, so dev drops it.
+        ...(command === 'serve' && {
+          config: ({ worker, ...config }) => {
+            const { default: _, ...exports } = worker.exports ?? {}
+            return { ...config, worker: { ...worker, exports } }
+          }
+        })
+      }),
       precompileMessages(),
       tailwindcss(),
       cn({ content: ['{app,components,lib}/**/*.{ts,tsx}'], out: 'generated/cn-tables.ts' }),
