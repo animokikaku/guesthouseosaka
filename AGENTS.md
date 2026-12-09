@@ -68,7 +68,7 @@ When the user asks for a sketch, or to try or explore a design, the goal is a qu
 
 ## Skills
 
-- The Playwright skills in `.claude/skills/playwright-*` are vendored from `node_modules/playwright-core/lib/tools/skills/`; after upgrading Playwright, re-sync them instead of editing them
+- The Playwright skills in `.claude/skills/playwright-*` are vendored from `lib/tools/skills/` in the installed `playwright-core` package (`node_modules/.bun/playwright-core@<version>/node_modules/playwright-core/`); after upgrading Playwright, re-sync them instead of editing them
 - `.cursor/skills/vercel-react-best-practices` and `.codex/skills/vercel-react-best-practices` are symlinks to `.claude/skills/vercel-react-best-practices`
 - Where skills use `npx playwright …` or `npm`, use `bunx playwright …` and `bun`
 - Component tests (overrides the generic setup in `playwright-component-testing`): run with `bun run test:components`; config is `playwright.components.config.ts`, the gallery is a standalone Vite server in `playwright/gallery/` on port 3100, specs live in `playwright/components/`, and stories are `*.story.tsx` files next to components in `components/`
