@@ -76,7 +76,7 @@ bun run rooms:schedule:deploy
 ```
 
 It deploys from `.env`'s `SYNC_TOKEN`, which must match the site's secret
-(`bunx cf workers secrets update SYNC_TOKEN --worker guesthouseosaka`). Worker Previews don't have that secret, so
+(`bunx cf workers secrets update SYNC_TOKEN`). Worker Previews don't have that secret, so
 they refuse to sync. To remove the schedule:
 `aws cloudformation delete-stack --region ap-northeast-1 --stack-name guesthouseosaka-rooms-sync`.
 The same account holds the cache warm's stack, from `aws/cache-warm.yaml` (see

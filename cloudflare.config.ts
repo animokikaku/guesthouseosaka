@@ -46,7 +46,7 @@ export default defineConfig(({ isPreview }) => ({
         { ROOMS_DB }
       : {
           // Locally they come from `.env` or the shell; deployed ones are set
-          // with `cf workers secrets update <NAME> --worker guesthouseosaka`.
+          // with `cf workers secrets update <NAME>`.
           SANITY_API_READ_TOKEN: bindings.secret(),
           RESEND_API_KEY: bindings.secret(),
           TURNSTILE_SECRET_KEY: bindings.secret(),

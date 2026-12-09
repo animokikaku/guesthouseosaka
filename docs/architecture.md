@@ -95,8 +95,9 @@ public/                # Static assets only
   server in workerd
 - `bun run deploy` builds with `DEPLOY_ENV=production`, applies the D1 migrations and deploys the
   `guesthouseosaka` Worker on the animokikaku account with the `cf` CLI, then warms the cache;
-  `bun run deploy:preview` builds with `DEPLOY_ENV=preview` and creates a Worker Preview, which
-  Workers Builds runs for every other branch. `cloudflare.config.ts` gives Previews only the
+  `bun run deploy:preview` builds with `DEPLOY_ENV=preview` and creates a Worker Preview named
+  after the current branch. Workers Builds only deploys `main`, so run it by hand when a branch
+  needs showing before it merges. `cloudflare.config.ts` gives Previews only the
   database (their secrets are the dashboard's Previews Base settings) and is otherwise the same
   for every deployment, so
   `vite.config.ts` reads `DEPLOY_ENV` from the shell (unset is `development`) and builds it in as
@@ -110,7 +111,8 @@ public/                # Static assets only
   run `bunx cf auth login` once before `bun run deploy`
 - `guesthouseosaka.com` is the Worker's custom domain. Cloudflare attaches it only while no other
   DNS record uses the hostname; production has no workers.dev address, Worker Previews keep theirs
-- Secrets are set with `bunx cf workers secrets update <NAME> --worker guesthouseosaka`; locally they come from `.env` (`env.example`
+- Secrets are set with `bunx cf workers secrets update <NAME>` (the Worker comes from
+  `cloudflare.config.ts`); locally they come from `.env` (`env.example`
   is the template). A production build refuses `VITE_*` values from `.env`, so a deploy only gets
   them from the shell (Workers Builds' build variables)
 - Workers Cache (`cache` in `cloudflare.config.ts`) serves pages and server-function GETs
