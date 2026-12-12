@@ -222,7 +222,9 @@ hand, `curl -I` it and read `cf-cache-status` and the data center at the end of 
 ### Turnstile
 
 The contact forms carry Cloudflare Turnstile's bot check (`components/forms/turnstile.tsx`), which
-`app/actions/turnstile.server.ts` verifies before an email goes out.
+`app/actions/turnstile.server.ts` verifies before an email goes out. The check runs when the visitor
+submits, not when the page loads, so the submit button never waits for it and no token expires
+while a form is being filled in.
 
 - Deployed builds use the real widget, for `guesthouseosaka.com` and `animokikaku.workers.dev`:
   Workers Builds passes `VITE_TURNSTILE_SITE_KEY` to production and preview builds as a build

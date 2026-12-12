@@ -89,7 +89,7 @@ test.describe('Contact forms', () => {
     ])
   })
 
-  test('a blocked Turnstile script leaves submit disabled and says how to reach us', async ({
+  test('a blocked Turnstile script says how to reach us before the form is filled in', async ({
     page
   }) => {
     await page.route('https://challenges.cloudflare.com/**', (route) => route.abort())
@@ -97,7 +97,8 @@ test.describe('Contact forms', () => {
 
     await expect(page.getByRole('alert')).toContainText(/\bcouldn’t load the verification\b/i)
     await expect(page.getByRole('alert')).toContainText('info@guesthouseosaka.com')
-    await expect(page.getByRole('button', { name: /\bsubmit\b/i })).toBeDisabled()
+    // Pressing it says the message didn't go (form-feedback.test.tsx).
+    await expect(page.getByRole('button', { name: /\bsubmit\b/i })).toBeEnabled()
   })
 
   // The unit tests check validation with the English catalog; this one checks

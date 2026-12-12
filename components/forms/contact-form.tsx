@@ -209,23 +209,25 @@ function ContactFormCard({
           id={formId}
           onSubmit={(event) => {
             event.preventDefault()
-            void form.handleSubmit()
+            // The button stays pressable while sending, and Enter in a field submits too.
+            if (!form.state.isSubmitting) void form.handleSubmit()
           }}
         >
           <FieldGroup>{children}</FieldGroup>
-          <TurnstileWidget key={turnstile.widgetKey} onToken={turnstile.setToken} />
+          <TurnstileWidget {...turnstile} />
         </form>
       </CardContent>
       <CardFooter>
         <Field orientation="horizontal">
-          {/* Outside the <form>, so it submits through the native `form=` association. It waits for
-              Turnstile's token, without which the server would reject the submission. */}
+          {/* Outside the <form>, so it submits through the native `form=` association. While
+              sending it is `aria-disabled` rather than disabled, so it keeps the keyboard's focus. */}
           <Button
             type="submit"
             form={formId}
-            disabled={isSubmitting || turnstile.token === undefined}
+            disabled={isSubmitting}
+            focusableWhenDisabled
             aria-busy={isSubmitting}
-            className="relative"
+            className="relative aria-disabled:cursor-progress aria-disabled:opacity-50"
           >
             {/* Over the label, which stays in place (and named), so the button keeps its width while sending. */}
             {isSubmitting && (

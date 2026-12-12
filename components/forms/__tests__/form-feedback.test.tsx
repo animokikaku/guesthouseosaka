@@ -1,6 +1,6 @@
 import { CONTACT_EMAIL } from '@/lib/config'
 import { routerState } from '@/lib/__tests__/utils/router'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import {
   fillSharedFields,
   renderForm,
@@ -8,7 +8,7 @@ import {
   submit,
   submitIncomplete
 } from './utils/contact-form'
-import { failTurnstile, holdTurnstile, TURNSTILE_TOKEN } from './utils/turnstile'
+import { blockTurnstile, failTurnstile, holdTurnstile, TURNSTILE_TOKEN } from './utils/turnstile'
 
 // The server function and the router are the forms' only way out of the browser. Turnstile's
 // widget is mocked for every test in vitest.setup.ts.
@@ -75,7 +75,7 @@ describe('form validation and feedback', () => {
     expect(screen.getByText(/^5 \/ 3000\b/)).toBeInTheDocument()
   })
 
-  it('blocks a second submit while the first is in flight', async () => {
+  it('ignores a second submit while the first is in flight, and keeps the button focusable', async () => {
     let settle!: (result: { ok: true }) => void
     submitContactForm.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)))
     renderForm(other)
@@ -84,32 +84,88 @@ describe('form validation and feedback', () => {
     submit()
 
     const button = screen.getByRole('button', { name: /\bsubmit\b/i })
-    await waitFor(() => expect(button).toBeDisabled())
+    await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
     expect(button).toHaveAttribute('aria-busy', 'true')
+    // Disabled to assistive technology only: a disabled button would drop the keyboard's focus.
+    expect(button).not.toBeDisabled()
 
+    submit()
+    // Enter in a field submits without the button.
+    fireEvent.submit(document.querySelector('form')!)
     settle({ ok: true })
-    await waitFor(() => expect(button).toBeEnabled())
+
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(submitContactForm).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps submit disabled until the bot check passes', async () => {
+  it('runs the bot check on submit, and sends once it passes', async () => {
     const pass = holdTurnstile()
     renderForm(other)
 
-    const button = screen.getByRole('button', { name: /\bsubmit\b/i })
-    expect(button).toBeDisabled()
+    // Nothing to wait for before the visitor can press submit.
+    expect(screen.getByRole('button', { name: /\bsubmit\b/i })).toBeEnabled()
+
+    fillSharedFields()
+    submit()
+    expect(await screen.findByText(/\bsending\b/i)).toBeInTheDocument()
+    expect(submitContactForm).not.toHaveBeenCalled()
 
     act(() => pass())
-    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() =>
+      expect(submitContactForm).toHaveBeenCalledWith({
+        data: expect.objectContaining({ turnstileToken: TURNSTILE_TOKEN })
+      })
+    )
   })
 
-  it('says how else to reach us when the bot check cannot run', async () => {
-    failTurnstile()
+  it('runs a new bot check for each submission', async () => {
+    submitContactForm.mockResolvedValueOnce({ ok: false, code: 'delivery_failed' })
+    renderForm(other)
+
+    fillSharedFields()
+    submit()
+    await screen.findByText(/failed/i)
+
+    const pass = holdTurnstile()
+    submit()
+    await screen.findByText(/\bsending\b/i)
+    expect(submitContactForm).toHaveBeenCalledTimes(1)
+
+    act(() => pass())
+    await waitFor(() => expect(submitContactForm).toHaveBeenCalledTimes(2))
+  })
+
+  it('says how else to reach us when the bot check cannot load', async () => {
+    blockTurnstile()
     renderForm(other)
 
     const fallback = await screen.findByRole('alert')
     expect(fallback).toHaveTextContent(/\bcouldn’t load the verification\b/i)
     expect(fallback).toHaveTextContent(CONTACT_EMAIL)
-    expect(screen.getByRole('button', { name: /\bsubmit\b/i })).toBeDisabled()
+
+    // The button still answers: it says the message didn't go, instead of doing nothing.
+    fillSharedFields()
+    submit()
+
+    expect(
+      await screen.findByText(/couldn’t confirm this was sent by a person/i)
+    ).toBeInTheDocument()
+    expect(submitContactForm).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing when the bot check fails', async () => {
+    failTurnstile()
+    renderForm(other)
+
+    fillSharedFields()
+    submit()
+
+    expect(
+      await screen.findByText(/couldn’t confirm this was sent by a person/i)
+    ).toBeInTheDocument()
+    expect(screen.getByText((text) => text.includes(CONTACT_EMAIL))).toBeInTheDocument()
+    expect(submitContactForm).not.toHaveBeenCalled()
+    expect(routerState.navigate).not.toHaveBeenCalled()
   })
 
   it('keeps the visitor on the form when delivery fails', async () => {

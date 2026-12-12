@@ -1,6 +1,6 @@
 import { submitContactForm } from '@/app/actions/contact.functions'
 import { useAppForm } from '@/components/forms/app-form'
-import { useTurnstileToken } from '@/components/forms/turnstile'
+import { useTurnstile } from '@/components/forms/turnstile'
 import { CONTACT_EMAIL } from '@/lib/config'
 import {
   createContactFormSchema,
@@ -93,18 +93,22 @@ function useValidationMessages(): ValidationMessages {
 
 /**
  * A contact form validated against its type's schema on submit, which sends
- * the parsed payload with the Turnstile token and reports how it went.
+ * the parsed payload with a Turnstile token and reports how it went.
  */
 export function useContactForm(props: ContactFormProps, rooms: RoomOption[]) {
   const type = props.kind
   const t = useTranslations('forms.status')
   const navigate = useNavigate()
   const locale = useLocale()
-  const turnstile = useTurnstileToken()
+  const turnstile = useTurnstile()
   const schema = createContactFormSchema(useValidationMessages())
 
   const send = async (payload: ContactFormPayload) => {
-    const result = await submitContactForm({ data: { payload, turnstileToken: turnstile.take() } })
+    // The bot check runs now, so the visitor may have to tick Cloudflare's box first.
+    const turnstileToken = await turnstile.token().catch(() => {
+      throw new Error('verification_failed')
+    })
+    const result = await submitContactForm({ data: { payload, turnstileToken } })
     if (!result.ok) throw new Error(result.code)
     void navigate({ to: '/$locale/contact', params: { locale } })
   }
@@ -147,5 +151,5 @@ export function useContactForm(props: ContactFormProps, rooms: RoomOption[]) {
     }
   })
 
-  return { form, turnstile }
+  return { form, turnstile: turnstile.widget }
 }
