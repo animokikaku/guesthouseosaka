@@ -90,7 +90,7 @@
       "dependencies": {
         "@portabletext/react": "^8.0.2",
         "@sanity/icons": "^5.4.1",
-        "@sanity/orderable-document-list": "^3.0.1",
+        "@sanity/orderable-document-list": "^3.0.2",
         "@sanity/preview-url-secret": "^4.1.5",
         "@sanity/ui": "^4.4.16",
         "@sanity/vision": "^7.0.0",
@@ -1138,7 +1138,7 @@
 
     "@sanity/mutator": ["@sanity/mutator@7.0.0", "", { "dependencies": { "@sanity/diff-match-patch": "^3.2.1", "@sanity/types": "7.0.0", "@sanity/uuid": "^3.0.3", "dequal": "^2.0.3", "obug": "^3.0.0" } }, "sha512-c2EJGY2/kwH+UBfA4uOHpd58wl8P54pIASuBNR+CG2ohg29veSMU/dPRoyCQI/zY9VHBCKX5p1Ee3GTT86G9tg=="],
 
-    "@sanity/orderable-document-list": ["@sanity/orderable-document-list@3.0.1", "", { "dependencies": { "@hello-pangea/dnd": "^18.0.1", "@sanity/client": "^8.18.0", "@sanity/icons": "^5.4.1", "@sanity/ui": "^4.4.16", "lexorank": "^1.0.5", "sanity-plugin-utils": "^3.0.1" }, "peerDependencies": { "react": "^19.2.2", "react-dom": "^19.2.2", "sanity": "^6.27.0 || ^7.0.0-0", "styled-components": "^6.1.15" } }, "sha512-YXnM7FUv2/NegM7EwuiRsSQGIyy7KWFWmq71pyIZC80WqxFb8KRHnmje4btB/I6XMDidYWz2nAXNWoGAXsHNGw=="],
+    "@sanity/orderable-document-list": ["@sanity/orderable-document-list@3.0.2", "", { "dependencies": { "@hello-pangea/dnd": "^18.0.1", "@sanity/client": "^8.18.0", "@sanity/icons": "^5.4.1", "@sanity/ui": "^4.4.16", "lexorank": "^1.0.5", "sanity-plugin-utils": "^3.0.1" }, "peerDependencies": { "react": "^19.2.2", "react-dom": "^19.2.2", "sanity": "^6.27.0 || ^7.0.0-0", "styled-components": "^6.1.15" } }, "sha512-rZyxv+JtkFaerN7WeNq2zstyRxuN5DhdvGlpNHnYvLDo9n+mU6uMB0W3S0VXA6wlbht/OZbq/5GySMbE9RX6nw=="],
 
     "@sanity/presentation-comlink": ["@sanity/presentation-comlink@2.2.3", "", { "dependencies": { "@sanity/client": "^7.26.2", "@sanity/comlink": "^4.0.3", "@sanity/visual-editing-types": "^2.0.13", "xstate": "^5.32.5" } }, "sha512-XRsLYFNq6DhMm+Ddt+lWzV4nuARmteYAYHrrbKFzpOpt9hCBsLjWbvTELxohEzhIFNoxbVBaRcY6GDB1/ANRFw=="],
 
