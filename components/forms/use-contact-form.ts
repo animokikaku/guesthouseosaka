@@ -118,36 +118,50 @@ export function useContactForm(props: ContactFormProps, rooms: RoomOption[]) {
     validators: [
       {
         triggers: [],
-        run: ({ value, parseIssues, createOutput }) => {
-          const result = schema.safeParse({ type, data: value })
-          if (result.success) return createOutput(result.data)
-          // The issues' paths start at the payload's `data`, which the form's values are.
-          return parseIssues(
-            result.error.issues.map(({ message, path }) => ({ message, path: path.slice(1) }))
-          )
+        run: ({ parseWithSchema, createOutput }) => {
+          const result = parseWithSchema<ContactFormPayload>({
+            '~standard': {
+              version: 1,
+              vendor: 'guesthouseosaka',
+              validate(value) {
+                const parsed = schema.safeParse({ type, data: value })
+                if (parsed.success) return { value: parsed.data }
+                // Field paths are relative to the payload's data.
+                return {
+                  issues: parsed.error.issues.map(({ message, path }) => ({
+                    message,
+                    path: path.slice(1)
+                  }))
+                }
+              }
+            }
+          })
+          return result.success ? createOutput(result.value) : result.errors
         }
       }
     ],
     onSubmitInvalid: () => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-    onSubmit: async ({ validatorOutputs: [payload] }) => {
+    onSubmit: async ({ validatorOutputs: [payload], createValidationError }) => {
       // Submission only runs once the validator has produced the payload.
       if (payload === undefined) throw new Error(`The ${type} form submitted without its payload.`)
       // Loaded here, like the layout's Toaster, so no page preloads the toast code.
       const { toast } = await import('@/components/ui/toast')
-      return await toast.promise(send(payload), {
-        loading: { title: t('sending') },
-        success: {
-          title: t('success.message'),
-          description: t('success.description', { name: payload.data.account.name })
-        },
-        error: (error: unknown) => ({
-          title: t('error.message'),
-          description:
-            error instanceof Error && error.message === 'verification_failed'
-              ? t('error.verification', { email: CONTACT_EMAIL })
-              : t('error.description', { email: CONTACT_EMAIL })
+      return await toast
+        .promise(send(payload), {
+          loading: { title: t('sending') },
+          success: {
+            title: t('success.message'),
+            description: t('success.description', { name: payload.data.account.name })
+          },
+          error: (error: unknown) => ({
+            title: t('error.message'),
+            description:
+              error instanceof Error && error.message === 'verification_failed'
+                ? t('error.verification', { email: CONTACT_EMAIL })
+                : t('error.description', { email: CONTACT_EMAIL })
+          })
         })
-      })
+        .catch(() => createValidationError(t('error.message')))
     }
   })
 

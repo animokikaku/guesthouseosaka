@@ -22,7 +22,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { MESSAGE_MAX_LENGTH } from '@/lib/schemas/contact-form'
-import type { FieldWithValue } from '@tanstack/react-form'
+import type { ReactFormField } from '@tanstack/react-form'
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { useTranslations } from 'use-intl'
 
@@ -43,7 +43,7 @@ const CONTROL_WIDTH =
  * Ids and ARIA wiring tying a control to its description and error. Spread
  * `controlProps` after any caller props so the generated relationships win.
  */
-export function useFieldControl<T>(field: FieldWithValue<T>, description?: string) {
+export function useFieldControl<T>(field: ReactFormField<T>, description?: string) {
   const isInvalid = field.meta.isInvalid
   const control = `form-${useId()}-${field.name}`
   const ids = { control, description: `${control}-description`, error: `${control}-error` }
@@ -106,7 +106,7 @@ export function OptionalLabel({ children }: { children: ReactNode }) {
 
 type InputFieldProps = FieldText &
   Omit<ComponentProps<'input'>, OwnedProps> & {
-    field: FieldWithValue<string>
+    field: ReactFormField<string>
     icon?: ReactNode
   }
 
@@ -140,7 +140,7 @@ export function InputField({ field, label, description, icon, ...props }: InputF
 }
 
 interface SelectFieldProps extends FieldText {
-  field: FieldWithValue<string>
+  field: ReactFormField<string>
   options: { value: string; label: string }[]
   placeholder?: string
 }
@@ -177,7 +177,7 @@ export function SelectField({ field, label, description, options, placeholder }:
 }
 
 interface MessageFieldProps extends FieldText {
-  field: FieldWithValue<string>
+  field: ReactFormField<string>
   required: boolean
   placeholder?: string
 }
