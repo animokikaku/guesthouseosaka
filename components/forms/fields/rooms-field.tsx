@@ -34,7 +34,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import type { RoomOption } from '@/lib/rooms'
 import type { HouseIdentifier } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import type { FieldWithValue } from '@tanstack/react-form'
+import type { ReactFormField } from '@tanstack/react-form'
 import { CalendarClockIcon, CalendarIcon, CheckIcon, CircleCheckIcon, XIcon } from 'lucide-react'
 import { useFormatter, useTranslations } from 'use-intl'
 
@@ -46,7 +46,7 @@ export interface RoomGroup {
   /** Whether the house's prices are starting prices (see `useRoomPrice`). */
   pricesFrom: boolean
 }
-type RoomsFieldProps = { field: FieldWithValue<string[]>; groups: RoomGroup[] }
+type RoomsFieldProps = { field: ReactFormField<string[]>; groups: RoomGroup[] }
 
 /**
  * The move-in form's optional "Rooms" field, for any number of the selected

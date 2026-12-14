@@ -14,7 +14,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { HouseIdentifier, HouseTitles } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import type { FieldWithValue } from '@tanstack/react-form'
+import type { ReactFormField } from '@tanstack/react-form'
 import type { ReactNode } from 'react'
 import { useTranslations } from 'use-intl'
 
@@ -30,7 +30,7 @@ function renderPolicyLink(chunks: ReactNode, onAgree: () => void) {
 }
 
 /** The consent checkbox, whose link opens the privacy policy. */
-export function PrivacyPolicyField({ field }: { field: FieldWithValue<boolean> }) {
+export function PrivacyPolicyField({ field }: { field: ReactFormField<boolean> }) {
   const { ids, controlProps } = useFieldControl(field)
   const labelId = `${ids.control}-label`
   const t = useTranslations('forms.fields')
@@ -73,7 +73,7 @@ export function PlacesField({
   description,
   houseTitles
 }: {
-  field: FieldWithValue<string[]>
+  field: ReactFormField<string[]>
   label: string
   description?: string
   houseTitles: HouseTitles

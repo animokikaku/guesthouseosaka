@@ -8,12 +8,15 @@ const { fieldComponent } = getFormHookHelpers()
 /** The forms' hook, whose `form.Field` render props expose these fields, typed against the field's value. */
 export const { useAppForm } = createFormHook({
   fieldComponents: {
-    InputField: fieldComponent.loose(InputField, 'field'),
-    MessageField: fieldComponent.loose(MessageField, 'field'),
-    PlacesField: fieldComponent.loose(PlacesField, 'field'),
-    PrivacyPolicyField: fieldComponent.loose(PrivacyPolicyField, 'field'),
-    RoomsField: fieldComponent.loose(RoomsField, 'field'),
-    SelectField: fieldComponent.loose(SelectField, 'field')
+    InputField: fieldComponent.loose()({ component: InputField, replaceProperty: 'field' }),
+    MessageField: fieldComponent.loose()({ component: MessageField, replaceProperty: 'field' }),
+    PlacesField: fieldComponent.loose()({ component: PlacesField, replaceProperty: 'field' }),
+    PrivacyPolicyField: fieldComponent.loose()({
+      component: PrivacyPolicyField,
+      replaceProperty: 'field'
+    }),
+    RoomsField: fieldComponent.loose()({ component: RoomsField, replaceProperty: 'field' }),
+    SelectField: fieldComponent.loose()({ component: SelectField, replaceProperty: 'field' })
   },
   formComponents: {}
 })
