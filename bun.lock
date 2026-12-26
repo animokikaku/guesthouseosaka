@@ -6,8 +6,8 @@
       "name": "guesthouseosaka",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
-        "@fontsource-variable/geist": "^5.3.1",
-        "@fontsource/geist-mono": "^5.3.1",
+        "@fontsource-variable/geist": "^6.0.0",
+        "@fontsource/geist-mono": "^6.0.0",
         "@formatjs/intl-localematcher": "^0.10.4",
         "@lucide/lab": "^0.24.0",
         "@marsidev/react-turnstile": "^1.7.0",
@@ -562,9 +562,9 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.13", "", {}, "sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg=="],
 
-    "@fontsource-variable/geist": ["@fontsource-variable/geist@5.3.1", "", {}, "sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w=="],
+    "@fontsource-variable/geist": ["@fontsource-variable/geist@6.0.0", "", {}, "sha512-c4kbxQHB3wrKnYqGk1TiaSLDe6UifVRBAEGjAYRHBBqNdTQDjC2CMbC7YWqkvpXh04NjxXfNAV1/8SoQZ0gQQg=="],
 
-    "@fontsource/geist-mono": ["@fontsource/geist-mono@5.3.1", "", {}, "sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g=="],
+    "@fontsource/geist-mono": ["@fontsource/geist-mono@6.0.0", "", {}, "sha512-5NU0l6cgrhvtJYQBkVYc+MOgL8xXwwguSAq0AR8h1HijkRTZfu2C4PXvqn0hYDQn0tFjD4Nu71nJvchVD6PFww=="],
 
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
 
